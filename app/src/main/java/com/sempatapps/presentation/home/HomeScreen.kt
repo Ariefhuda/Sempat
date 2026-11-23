@@ -72,15 +72,23 @@ import com.sempatapps.core.designsystem.*
 import com.sempatapps.data.repository.DummyHomeRepository
 import com.sempatapps.data.repository.HomeRepository
 import com.sempatapps.domain.model.*
+import com.sempatapps.presentation.bantuan.BantuanListScreen
 
 // Kerangka beranda: mengatur pindah halaman dan memanggil HomeDonatur / HomePembeli.
 
-private enum class HomePage { HOME, NOTIFICATIONS, LOCATIONS, FOOD, CHAT }
+private enum class HomePage { HOME, NOTIFICATIONS, LOCATIONS, FOOD, BANTUAN, CHAT }
 
 private data class ChatMessage(val text: String, val fromUser: Boolean)
 
 @Composable
-fun HomeApp(role: HomeRole, repository: HomeRepository) {
+fun HomeApp(
+    role: HomeRole,
+    repository: HomeRepository,
+    onOpenBantuan: (() -> Unit)? = null,
+    onBantuanClick: (BantuanPenerima) -> Unit = {
+        // TODO Milestone 3: buka BantuanDetailScreen
+    },
+) {
     val data by repository.observe(role).collectAsState()
     var page by rememberSaveable { mutableStateOf(HomePage.HOME) }
     var selectedDonation by remember { mutableStateOf<Donation?>(null) }
@@ -125,6 +133,9 @@ fun HomeApp(role: HomeRole, repository: HomeRepository) {
                     HomePage.FOOD -> FoodPage(data, onBack = { page = HomePage.HOME }) {
                         selectedDonation = it
                     }
+                    HomePage.BANTUAN -> BantuanListScreen(
+                        onBantuanClick = onBantuanClick,
+                    )
                     HomePage.CHAT -> ChatPage(chatMessages, onBack = { page = HomePage.HOME }) { question ->
                         chatMessages.add(ChatMessage(question, true))
                         chatMessages.add(ChatMessage(chatReply(question), false))
@@ -146,6 +157,9 @@ fun HomeApp(role: HomeRole, repository: HomeRepository) {
                 activePage = page,
                 onHome = { page = HomePage.HOME },
                 onFood = { page = HomePage.FOOD },
+                onBantuan = {
+                    if (onOpenBantuan != null) onOpenBantuan() else page = HomePage.BANTUAN
+                },
                 onOutsideHome = outsideHome,
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
@@ -312,13 +326,21 @@ private fun DonationDialog(donation: Donation, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun HomeBottomBar(role: HomeRole, activePage: HomePage, onHome: () -> Unit, onFood: () -> Unit, onOutsideHome: (String) -> Unit, modifier: Modifier = Modifier) {
+private fun HomeBottomBar(
+    role: HomeRole,
+    activePage: HomePage,
+    onHome: () -> Unit,
+    onFood: () -> Unit,
+    onBantuan: () -> Unit,
+    onOutsideHome: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Box(modifier.fillMaxWidth().background(Canvas).navigationBarsPadding().padding(horizontal = 20.dp, vertical = 6.dp)) {
         Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(38.dp), color = Canvas, shadowElevation = 9.dp) {
             Row(Modifier.fillMaxWidth().height(70.dp), horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
                 NavItem(R.drawable.ic_home, "Beranda", activePage == HomePage.HOME, onHome)
                 NavItem(R.drawable.ic_food, "Pangan", activePage == HomePage.FOOD, onFood)
-                if (role == HomeRole.RECIPIENT) NavItem(R.drawable.ic_order, "Pesanan", false) { onOutsideHome("pesanan") }
+                if (role == HomeRole.RECIPIENT) NavItem(R.drawable.ic_order, "Bantuan Saya", activePage == HomePage.BANTUAN, onBantuan)
                 NavItem(R.drawable.ic_profile, "Profil", false) { onOutsideHome("profil") }
             }
         }

@@ -22,6 +22,7 @@ import com.sempatapps.presentation.auth.register.LokasiScreen
 import com.sempatapps.presentation.auth.register.PilihAlamatScreen
 import com.sempatapps.presentation.auth.register.RegisterScreen
 import com.sempatapps.presentation.auth.register.RegisterViewModel
+import com.sempatapps.presentation.bantuan.BantuanListScreen
 import com.sempatapps.presentation.home.HomeApp
 import com.sempatapps.presentation.onboarding.OnboardingScreen
 import com.sempatapps.presentation.splash.SplashScreen
@@ -144,8 +145,21 @@ fun AppNavGraph() {
                 )
             } else {
                 val repository = remember { DummyHomeRepository() }
-                HomeApp(role = route.role, repository = repository)
+                HomeApp(
+                    role = route.role,
+                    repository = repository,
+                    onOpenBantuan = { navController.navigate(BantuanListRoute) },
+                )
             }
+        }
+
+        composable<BantuanListRoute> {
+            BantuanListScreen(
+                onBackClick = { navController.popBackStack() },
+                onBantuanClick = {
+                    // TODO Milestone 3: navigasi ke BantuanDetailScreen
+                },
+            )
         }
     }
 }
