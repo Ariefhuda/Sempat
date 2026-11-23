@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
@@ -53,6 +54,9 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.sempatapps.R
+import com.sempatapps.presentation.bantuan.BantuanDetailScreen
+import com.sempatapps.presentation.bantuan.BantuanListScreen
+import com.sempatapps.presentation.bantuan.BantuanViewModel
 import com.sempatapps.presentation.penerima.AbuTeks
 import com.sempatapps.presentation.penerima.AjukanBantuanScreen
 import com.sempatapps.presentation.penerima.BerandaScreen
@@ -100,6 +104,7 @@ import kotlinx.serialization.Serializable
 @Composable
 fun PenerimaApp(onKeluar: () -> Unit, viewModel: PenerimaViewModel = hiltViewModel()) {
     val navController = rememberNavController()
+    val bantuanViewModel: BantuanViewModel = viewModel()
     val nama by viewModel.nama.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
@@ -119,6 +124,7 @@ fun PenerimaApp(onKeluar: () -> Unit, viewModel: PenerimaViewModel = hiltViewMod
         tujuan == null -> null
         tujuan.hasRoute<BerandaPenerimaRoute>() -> Tab.BERANDA
         tujuan.hasRoute<PanganPenerimaRoute>() -> Tab.PANGAN
+        tujuan.hasRoute<BantuanListRoute>() -> Tab.BANTUAN
         tujuan.hasRoute<ProfilPenerimaRoute>() -> Tab.PROFIL
         else -> null
     }
@@ -157,6 +163,28 @@ fun PenerimaApp(onKeluar: () -> Unit, viewModel: PenerimaViewModel = hiltViewMod
                 DaftarPanganScreen(
                     onMintaBantuan = { navController.navigate(AjukanBantuanRoute) },
                     onPanganClick = { navController.navigate(DetailPanganRoute(it.nama)) },
+                )
+            }
+            composable<BantuanListRoute> {
+                BantuanListScreen(
+                    viewModel = bantuanViewModel,
+                    onBantuanClick = { bantuan ->
+                        navController.navigate(BantuanDetailRoute(bantuan.id))
+                    },
+                )
+            }
+            composable<BantuanDetailRoute> { entry ->
+                val bantuanId = entry.toRoute<BantuanDetailRoute>().id
+                BantuanDetailScreen(
+                    bantuanId = bantuanId,
+                    viewModel = bantuanViewModel,
+                    onBackClick = { navController.popBackStack() },
+                    onChatClick = {
+                        // TODO Milestone 4: buka BantuanChatScreen
+                    },
+                    onCallClick = {
+                        // TODO Milestone 4: buka layar panggilan suara
+                    },
                 )
             }
             composable<ProfilPenerimaRoute> {
@@ -229,6 +257,7 @@ fun PenerimaApp(onKeluar: () -> Unit, viewModel: PenerimaViewModel = hiltViewMod
 private enum class Tab(val ikon: Int, val label: String, val rute: Any) {
     BERANDA(R.drawable.ic_home, "Beranda", BerandaPenerimaRoute),
     PANGAN(R.drawable.ic_food, "Pangan", PanganPenerimaRoute),
+    BANTUAN(R.drawable.ic_order, "Bantuan", BantuanListRoute),
     PROFIL(R.drawable.ic_profile, "Profil", ProfilPenerimaRoute),
 }
 
@@ -241,11 +270,9 @@ private fun NavHostController.bukaTab(tab: Tab) {
     }
 }
 
-/** Belum ada layar status pengajuan; sementara status dilihat lewat Notifikasi, dengan back ke Beranda. */
+/** Arahkan ke tab Bantuan Saya untuk melihat status pengajuan pangan. */
 private fun NavHostController.lihatStatus() {
-    navigate(NotifikasiPenerimaRoute) {
-        popUpTo(BerandaPenerimaRoute)
-    }
+    bukaTab(Tab.BANTUAN)
 }
 
 private fun tesNotifikasi(context: Context) {

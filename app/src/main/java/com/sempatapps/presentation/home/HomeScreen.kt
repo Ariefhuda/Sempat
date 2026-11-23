@@ -85,9 +85,7 @@ fun HomeApp(
     role: HomeRole,
     repository: HomeRepository,
     onOpenBantuan: (() -> Unit)? = null,
-    onBantuanClick: (BantuanPenerima) -> Unit = {
-        // TODO Milestone 3: buka BantuanDetailScreen
-    },
+    onBantuanClick: (BantuanPenerima) -> Unit = {},
 ) {
     val data by repository.observe(role).collectAsState()
     var page by rememberSaveable { mutableStateOf(HomePage.HOME) }

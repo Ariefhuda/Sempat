@@ -73,9 +73,7 @@ import com.sempatapps.domain.model.StatusBantuan
 fun BantuanListScreen(
     viewModel: BantuanViewModel = viewModel(),
     onBackClick: (() -> Unit)? = null,
-    onBantuanClick: (BantuanPenerima) -> Unit = {
-        // TODO Milestone 3: buka BantuanDetailScreen
-    },
+    onBantuanClick: (BantuanPenerima) -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -480,7 +478,7 @@ private fun BantuanEmptyState(
     }
 }
 
-private fun bantuanPhotoRes(imageName: String): Int = when (imageName) {
+internal fun bantuanPhotoRes(imageName: String): Int = when (imageName) {
     "bread_photo" -> R.drawable.bread_photo
     "bread_photo_alt" -> R.drawable.bread_photo_alt
     "kategori_makanan_siap_saji" -> R.drawable.kategori_makanan_siap_saji
