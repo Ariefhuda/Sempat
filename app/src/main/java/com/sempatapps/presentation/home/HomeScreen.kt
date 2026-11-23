@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
 import com.sempatapps.R
 import com.sempatapps.core.designsystem.*
@@ -73,6 +74,7 @@ import com.sempatapps.data.repository.DummyHomeRepository
 import com.sempatapps.data.repository.HomeRepository
 import com.sempatapps.domain.model.*
 import com.sempatapps.presentation.bantuan.BantuanListScreen
+import com.sempatapps.presentation.bantuan.BantuanViewModel
 
 // Kerangka beranda: mengatur pindah halaman dan memanggil HomeDonatur / HomePembeli.
 
@@ -84,6 +86,7 @@ private data class ChatMessage(val text: String, val fromUser: Boolean)
 fun HomeApp(
     role: HomeRole,
     repository: HomeRepository,
+    bantuanViewModel: BantuanViewModel? = null,
     onOpenBantuan: (() -> Unit)? = null,
     onBantuanClick: (BantuanPenerima) -> Unit = {},
 ) {
@@ -132,6 +135,7 @@ fun HomeApp(
                         selectedDonation = it
                     }
                     HomePage.BANTUAN -> BantuanListScreen(
+                        viewModel = bantuanViewModel ?: viewModel(),
                         onBantuanClick = onBantuanClick,
                     )
                     HomePage.CHAT -> ChatPage(chatMessages, onBack = { page = HomePage.HOME }) { question ->
@@ -338,7 +342,7 @@ private fun HomeBottomBar(
             Row(Modifier.fillMaxWidth().height(70.dp), horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
                 NavItem(R.drawable.ic_home, "Beranda", activePage == HomePage.HOME, onHome)
                 NavItem(R.drawable.ic_food, "Pangan", activePage == HomePage.FOOD, onFood)
-                if (role == HomeRole.RECIPIENT) NavItem(R.drawable.ic_order, "Bantuan Saya", activePage == HomePage.BANTUAN, onBantuan)
+                if (role == HomeRole.DONOR) NavItem(R.drawable.ic_order, "Bantuan Saya", activePage == HomePage.BANTUAN, onBantuan)
                 NavItem(R.drawable.ic_profile, "Profil", false) { onOutsideHome("profil") }
             }
         }

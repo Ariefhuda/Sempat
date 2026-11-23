@@ -152,7 +152,7 @@ fun AppNavGraph() {
                 HomeApp(
                     role = route.role,
                     repository = repository,
-                    onOpenBantuan = { navController.navigate(BantuanListRoute) },
+                    bantuanViewModel = bantuanViewModel,
                     onBantuanClick = { bantuan ->
                         navController.navigate(BantuanDetailRoute(bantuan.id))
                     },
