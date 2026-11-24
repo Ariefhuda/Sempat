@@ -13,6 +13,10 @@ import androidx.camera.view.CameraController
 import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animateValueAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -37,7 +41,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -47,16 +53,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -64,9 +77,13 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.sempatapps.ai.ktp.DetectedBox
+import com.sempatapps.ai.ktp.KotakLayar
 import com.sempatapps.ai.ktp.LEBAR_BINGKAI
 import com.sempatapps.ai.ktp.RASIO_KTP
 import com.sempatapps.ai.ktp.bingkaiDiGambar
+import com.sempatapps.ai.ktp.keLayar
+import com.sempatapps.ai.ktp.ktpTerlihat
 import com.sempatapps.core.designsystem.Primary
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicReference
@@ -75,12 +92,14 @@ import java.util.concurrent.atomic.AtomicReference
  * Kamera foto KTP dengan bingkai bantuan.
  *
  * Tiap preview dipotong sesuai bingkai lalu diperiksa [deteksi] (model KTP, tanpa OCR).
+ * Kolom yang terdeteksi digambar langsung di atas preview dan ikut bergerak dengan KTP,
+ * ditambah garis sudut di sekeliling semua kolom (perkiraan letak kartu).
  * Bingkai jadi hijau kalau KTP terlihat, jadi pengguna tahu kapan posisinya sudah pas.
  * Tombol potret tetap bisa ditekan kapan saja; foto disimpan ke [buatUri] lalu diteruskan ke [onFoto].
  */
 @Composable
 fun KameraKtp(
-    deteksi: (Bitmap) -> Boolean,
+    deteksi: (Bitmap) -> List<DetectedBox>,
     buatUri: () -> Uri,
     onFoto: (Uri) -> Unit,
     onTutup: () -> Unit,
@@ -89,7 +108,10 @@ fun KameraKtp(
     val lifecycleOwner = LocalLifecycleOwner.current
     val deteksiTerbaru by rememberUpdatedState(deteksi)
 
-    var terdeteksi by remember { mutableStateOf(false) }
+    var kotak by remember { mutableStateOf(emptyList<KotakLayar>()) }
+    val terdeteksi = ktpTerlihat(kotak.mapTo(mutableSetOf()) { it.label })
+    // Kotak yang sesaat hilang (satu-dua frame) tetap ditahan supaya tidak berkedip.
+    val terakhirTerlihat = remember { HashMap<String, Pair<KotakLayar, Long>>() }
     var memotret by remember { mutableStateOf(false) }
     // Dibaca dari thread analisis, jadi disimpan di AtomicReference, bukan state Compose.
     val ukuranLayar = remember { AtomicReference(IntSize.Zero) }
@@ -109,7 +131,10 @@ fun KameraKtp(
             try {
                 val layar = ukuranLayar.get()
                 if (layar.width > 0 && layar.height > 0) {
-                    terdeteksi = periksaBingkai(proxy, layar, deteksiTerbaru)
+                    val sekarang = System.currentTimeMillis()
+                    periksaBingkai(proxy, layar, deteksiTerbaru).forEach { terakhirTerlihat[it.label] = it to sekarang }
+                    terakhirTerlihat.values.removeAll { sekarang - it.second > TAHAN_KOTAK_MS }
+                    kotak = terakhirTerlihat.values.map { it.first }
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "Analisis bingkai gagal", e)
@@ -143,6 +168,12 @@ fun KameraKtp(
             modifier = Modifier.fillMaxSize(),
         )
 
+        // Posisi tiap kotak dianimasikan supaya gerakannya halus di antara frame deteksi.
+        val kotakAnimasi = kotak.sortedBy { it.label }.map { k ->
+            key(k.label) { k.label to animasiKotak(Rect(k.kiri, k.atas, k.kanan, k.bawah)) }
+        }
+        val pengukurTeks = rememberTextMeasurer()
+
         // Gelapkan semua kecuali bingkai KTP, lalu gambar garis bingkainya.
         Canvas(
             Modifier
@@ -156,6 +187,10 @@ fun KameraKtp(
             drawRect(Color.Black.copy(alpha = 0.55f))
             drawRoundRect(Color.Transparent, kiriAtas, Size(lebar, tinggi), sudut, blendMode = BlendMode.Clear)
             drawRoundRect(warnaBingkai, kiriAtas, Size(lebar, tinggi), sudut, style = Stroke(3.dp.toPx()))
+
+            val kotakSekarang = kotakAnimasi.map { (label, rect) -> label to rect.value }
+            kotakSekarang.forEach { (label, rect) -> gambarKolom(label, rect, pengukurTeks) }
+            if (kotakSekarang.size >= 2) gambarSudutKartu(kotakSekarang.map { it.second }, warnaBingkai)
         }
 
         Row(
@@ -216,8 +251,48 @@ fun KameraKtp(
     }
 }
 
-/** Potong preview sesuai bingkai di layar, lalu tanya model apakah ada KTP di situ. */
-private fun periksaBingkai(proxy: ImageProxy, layar: IntSize, deteksi: (Bitmap) -> Boolean): Boolean {
+@Composable
+private fun animasiKotak(target: Rect): State<Rect> =
+    animateValueAsState(
+        targetValue = target,
+        typeConverter = Rect.VectorConverter,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "kotakKolom",
+    )
+
+/** Satu kolom KTP: kotak tipis transparan + nama kolomnya, seperti tampilan CV. */
+private fun DrawScope.gambarKolom(label: String, rect: Rect, pengukur: TextMeasurer) {
+    drawRect(Primary.copy(alpha = 0.18f), rect.topLeft, rect.size)
+    drawRect(Primary, rect.topLeft, rect.size, style = Stroke(1.5.dp.toPx()))
+    val teks = pengukur.measure(label, TextStyle(color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Medium))
+    val pad = 3.dp.toPx()
+    val atasLabel = (rect.top - teks.size.height - pad).coerceAtLeast(0f)
+    drawRect(Primary, Offset(rect.left, atasLabel), Size(teks.size.width + pad * 2, teks.size.height + pad))
+    drawText(teks, topLeft = Offset(rect.left + pad, atasLabel + pad / 2))
+}
+
+/** Garis sudut (gaya pemindai dokumen) di sekeliling semua kolom yang terdeteksi. */
+private fun DrawScope.gambarSudutKartu(kolom: List<Rect>, warna: Color) {
+    val jarak = 10.dp.toPx()
+    val kiri = kolom.minOf { it.left } - jarak
+    val atas = kolom.minOf { it.top } - jarak
+    val kanan = kolom.maxOf { it.right } + jarak
+    val bawah = kolom.maxOf { it.bottom } + jarak
+    val panjang = minOf(24.dp.toPx(), (kanan - kiri) / 3f, (bawah - atas) / 3f)
+    val tebal = 4.dp.toPx()
+    listOf(
+        Triple(Offset(kiri, atas), 1f, 1f),
+        Triple(Offset(kanan, atas), -1f, 1f),
+        Triple(Offset(kiri, bawah), 1f, -1f),
+        Triple(Offset(kanan, bawah), -1f, -1f),
+    ).forEach { (titik, arahX, arahY) ->
+        drawLine(warna, titik, titik + Offset(panjang * arahX, 0f), tebal, StrokeCap.Round)
+        drawLine(warna, titik, titik + Offset(0f, panjang * arahY), tebal, StrokeCap.Round)
+    }
+}
+
+/** Potong preview sesuai bingkai di layar, lalu cari kolom KTP di situ; hasilnya dalam koordinat layar. */
+private fun periksaBingkai(proxy: ImageProxy, layar: IntSize, deteksi: (Bitmap) -> List<DetectedBox>): List<KotakLayar> {
     val mentah = proxy.toBitmap()
     val rotasi = proxy.imageInfo.rotationDegrees
     val tegak = if (rotasi == 0) {
@@ -228,7 +303,7 @@ private fun periksaBingkai(proxy: ImageProxy, layar: IntSize, deteksi: (Bitmap) 
     val p = bingkaiDiGambar(layar.width, layar.height, tegak.width, tegak.height)
     val potong = Bitmap.createBitmap(tegak, p.kiri, p.atas, p.lebar, p.tinggi)
     return try {
-        deteksi(potong)
+        deteksi(potong).map { keLayar(it, p, layar.width, layar.height, tegak.width, tegak.height) }
     } finally {
         if (potong !== tegak) potong.recycle()
         if (tegak !== mentah) tegak.recycle()
@@ -263,3 +338,6 @@ private fun potret(
 }
 
 private const val TAG = "KameraKtp"
+
+/** Berapa lama kotak yang tidak terdeteksi lagi tetap ditampilkan. */
+private const val TAHAN_KOTAK_MS = 400L

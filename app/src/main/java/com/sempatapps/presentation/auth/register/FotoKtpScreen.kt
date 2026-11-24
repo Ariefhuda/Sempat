@@ -89,7 +89,7 @@ fun FotoKtpScreen(
         }
         BackHandler(onBack = tutup)
         KameraKtp(
-            deteksi = viewModel::ktpDalamBingkai,
+            deteksi = viewModel::kolomDalamBingkai,
             buatUri = viewModel::uriFotoBaru,
             onFoto = { uri ->
                 kameraTerbuka = false
