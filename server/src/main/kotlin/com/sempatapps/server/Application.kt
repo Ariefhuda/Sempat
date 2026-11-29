@@ -5,6 +5,7 @@ import com.sempatapps.server.auth.AuthService
 import com.sempatapps.server.auth.CekOtpRequest
 import com.sempatapps.server.auth.DaftarRequest
 import com.sempatapps.server.auth.ErrorResponse
+import com.sempatapps.server.auth.Fonnte
 import com.sempatapps.server.auth.AUTH_SESI
 import com.sempatapps.server.auth.KirimOtpRequest
 import com.sempatapps.server.auth.LokasiDto
@@ -46,7 +47,11 @@ fun main() {
     val config = Config.fromEnv()
     val db = connectDatabase(config.dbUrl, config.dbUser, config.dbPassword)
     val tokens = TokenService(config.jwtSecret)
-    val auth = AuthService(db, tokens, config.nikSecret, config.otpDevMode)
+    val fonnte = config.fonnteToken?.let { Fonnte(it) }
+    if (fonnte == null && !config.otpDevMode) {
+        println("PERINGATAN: FONNTE_TOKEN kosong dan OTP_DEV_MODE=false, jadi kode OTP tidak sampai ke pengguna.")
+    }
+    val auth = AuthService(db, tokens, config.nikSecret, config.otpDevMode, fonnte?.let { it::kirim })
 
     embeddedServer(Netty, port = config.port, host = "0.0.0.0") {
         module(Layanan.buat(db, tokens, auth))
@@ -102,6 +107,13 @@ fun Application.module(layanan: Layanan) {
             }
             post("/masuk") {
                 call.respond(auth.masuk(call.receive<MasukRequest>()))
+            }
+            // Masuk pakai kode OTP (kalau lupa password)
+            post("/masuk/otp/kirim") {
+                call.respond(auth.kirimOtpMasuk(call.receive<KirimOtpRequest>()))
+            }
+            post("/masuk/otp") {
+                call.respond(auth.masukPakaiOtp(call.receive<CekOtpRequest>()))
             }
         }
 

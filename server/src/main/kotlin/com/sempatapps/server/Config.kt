@@ -14,6 +14,8 @@ data class Config(
      * Matikan kalau sudah pakai pengirim OTP sungguhan.
      */
     val otpDevMode: Boolean,
+    /** Token Fonnte untuk kirim OTP lewat WhatsApp. Kosong = kode cuma dicetak di log server. */
+    val fonnteToken: String?,
 ) {
     companion object {
         fun fromEnv(): Config = Config(
@@ -24,6 +26,7 @@ data class Config(
             jwtSecret = env("JWT_SECRET"),
             nikSecret = env("NIK_SECRET"),
             otpDevMode = env("OTP_DEV_MODE", "false").toBoolean(),
+            fonnteToken = System.getenv("FONNTE_TOKEN")?.takeIf { it.isNotBlank() },
         )
 
         private fun env(name: String, default: String? = null): String =

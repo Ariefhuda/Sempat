@@ -5,6 +5,7 @@ import com.sempatapps.server.db.Lokasi
 import com.sempatapps.server.db.Users
 import org.jetbrains.exposed.exceptions.ExposedSQLException
 import org.jetbrains.exposed.sql.Database
+import org.jetbrains.exposed.sql.ResultRow
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.deleteWhere
 import org.jetbrains.exposed.sql.insert
@@ -26,19 +27,48 @@ class AuthService(
     private val tokens: TokenService,
     nikSecret: String,
     private val otpDevMode: Boolean,
+    /** Pengirim WhatsApp (mis. Fonnte::kirim). null = belum dipasang, kode cuma muncul di log. */
+    private val kirimWhatsApp: ((noHp: String, pesan: String) -> Boolean)? = null,
     private val clock: Clock = Clock.systemUTC(),
 ) {
     private val log = LoggerFactory.getLogger(AuthService::class.java)
     private val random = SecureRandom()
     private val nikKey = SecretKeySpec(nikSecret.toByteArray(), "HmacSHA256")
 
+    /** Kode untuk daftar: nomor HP belum boleh terdaftar. */
     fun kirimOtp(request: KirimOtpRequest): KirimOtpResponse {
         val noHp = normalisasiNoHp(request.noHp)
+        if (sudahTerdaftar(noHp)) throw ApiException(409, "Nomor HP sudah terdaftar. Silakan masuk.")
+        return buatDanKirimKode(noHp)
+    }
+
+    fun cekOtp(request: CekOtpRequest): CekOtpResponse {
+        val noHp = normalisasiNoHp(request.noHp)
+        cocokkanKode(noHp, request.kode)
+        return CekOtpResponse(tokens.buatTokenVerifikasi(noHp))
+    }
+
+    /** Kode untuk masuk (kalau lupa password): kebalikan daftar, nomor HP harus sudah terdaftar. */
+    fun kirimOtpMasuk(request: KirimOtpRequest): KirimOtpResponse {
+        val noHp = normalisasiNoHp(request.noHp)
+        if (!sudahTerdaftar(noHp)) throw ApiException(404, "Nomor HP belum terdaftar. Daftar dulu, ya.")
+        return buatDanKirimKode(noHp)
+    }
+
+    fun masukPakaiOtp(request: CekOtpRequest): SesiResponse {
+        val noHp = normalisasiNoHp(request.noHp)
+        cocokkanKode(noHp, request.kode)
+        val baris = transaction(db) { Users.selectAll().where { Users.noHp eq noHp }.single() }
+        return sesiUntuk(baris)
+    }
+
+    private fun sudahTerdaftar(noHp: String): Boolean =
+        transaction(db) { Users.selectAll().where { Users.noHp eq noHp }.any() }
+
+    /** Buat kode 6 angka, simpan hash-nya, lalu kirim ke WhatsApp (atau log kalau WhatsApp belum dipasang). */
+    private fun buatDanKirimKode(noHp: String): KirimOtpResponse {
         val sekarang = clock.instant()
         val kode = transaction(db) {
-            val sudahTerdaftar = Users.selectAll().where { Users.noHp eq noHp }.any()
-            if (sudahTerdaftar) throw ApiException(409, "Nomor HP sudah terdaftar. Silakan masuk.")
-
             val terakhir = KodeOtp.selectAll().where { KodeOtp.noHp eq noHp }.singleOrNull()
             if (terakhir != null && terakhir[KodeOtp.dikirimPada] + JEDA_KIRIM_ULANG > sekarang) {
                 throw ApiException(429, "Tunggu sebentar sebelum kirim ulang kode")
@@ -55,8 +85,17 @@ class AuthService(
             kode
         }
 
-        // TODO: kirim lewat WhatsApp/SMS gateway. Sementara kode cuma muncul di log server.
-        log.info("Kode OTP untuk {}: {}", noHp, kode)
+        if (kirimWhatsApp == null) {
+            log.info("Kode OTP untuk {}: {}", noHp, kode)
+        } else {
+            val pesan = "Kode verifikasi SEMPAT kamu: $kode\n\n" +
+                "Berlaku ${UMUR_KODE.toMinutes()} menit. Jangan berikan kode ini ke siapa pun."
+            if (!kirimWhatsApp.invoke(noHp, pesan)) {
+                // Hapus kodenya supaya pengguna bisa langsung coba lagi tanpa menunggu 60 detik.
+                transaction(db) { KodeOtp.deleteWhere { KodeOtp.noHp eq noHp } }
+                throw ApiException(502, "Kode gagal dikirim ke WhatsApp. Pastikan nomornya aktif di WhatsApp, lalu coba lagi.")
+            }
+        }
 
         return KirimOtpResponse(
             berlakuDetik = UMUR_KODE.seconds.toInt(),
@@ -65,8 +104,8 @@ class AuthService(
         )
     }
 
-    fun cekOtp(request: CekOtpRequest): CekOtpResponse {
-        val noHp = normalisasiNoHp(request.noHp)
+    /** Lempar ApiException kalau kodenya salah/kedaluwarsa. Kode yang benar langsung dihapus (sekali pakai). */
+    private fun cocokkanKode(noHp: String, kode: String) {
         val cocok = transaction(db) {
             val baris = KodeOtp.selectAll().where { KodeOtp.noHp eq noHp }.singleOrNull()
                 ?: throw ApiException(400, "Kode belum dikirim. Minta kode dulu.")
@@ -76,7 +115,7 @@ class AuthService(
             if (baris[KodeOtp.berlakuSampai] < clock.instant()) {
                 throw ApiException(400, "Kode sudah kedaluwarsa. Kirim ulang kode.")
             }
-            val cocok = BCrypt.checkpw(request.kode, baris[KodeOtp.kodeHash])
+            val cocok = BCrypt.checkpw(kode, baris[KodeOtp.kodeHash])
             if (cocok) {
                 KodeOtp.deleteWhere { KodeOtp.noHp eq noHp }
             } else {
@@ -85,7 +124,6 @@ class AuthService(
             cocok
         }
         if (!cocok) throw ApiException(400, "Kode salah")
-        return CekOtpResponse(tokens.buatTokenVerifikasi(noHp))
     }
 
     fun daftar(request: DaftarRequest): SesiResponse {
@@ -152,10 +190,14 @@ class AuthService(
         val hash = baris?.get(Users.passwordHash) ?: HASH_PALSU
         if (!BCrypt.checkpw(request.password, hash) || baris == null) throw ApiException(401, SALAH_MASUK)
 
+        return sesiUntuk(baris)
+    }
+
+    private fun sesiUntuk(baris: ResultRow): SesiResponse {
         val id = baris[Users.id]
         return SesiResponse(
             token = tokens.buatTokenSesi(id, baris[Users.peran]),
-            user = UserDto(id = id.toString(), peran = baris[Users.peran], nama = baris[Users.nama], noHp = noHp),
+            user = UserDto(id = id.toString(), peran = baris[Users.peran], nama = baris[Users.nama], noHp = baris[Users.noHp]),
         )
     }
 
