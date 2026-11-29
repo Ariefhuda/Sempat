@@ -93,7 +93,7 @@ class AuthService(
             if (!kirimWhatsApp.invoke(noHp, pesan)) {
                 // Hapus kodenya supaya pengguna bisa langsung coba lagi tanpa menunggu 60 detik.
                 transaction(db) { KodeOtp.deleteWhere { KodeOtp.noHp eq noHp } }
-                throw ApiException(502, "Kode gagal dikirim ke WhatsApp. Pastikan nomornya aktif di WhatsApp, lalu coba lagi.")
+                throw ApiException(502, "Kode gagal dikirim ke WhatsApp. Coba lagi sebentar lagi.")
             }
         }
 
