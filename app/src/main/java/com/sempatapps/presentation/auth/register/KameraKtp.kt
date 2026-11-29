@@ -29,16 +29,20 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.FlashOff
+import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -117,6 +121,7 @@ fun KameraKtp(
     // Kotak yang sesaat hilang (satu-dua frame) tetap ditahan supaya tidak berkedip.
     val terakhirTerlihat = remember { HashMap<String, Pair<KotakLayar, Long>>() }
     var memotret by remember { mutableStateOf(false) }
+    var senterNyala by remember { mutableStateOf(false) }
     // Dibaca dari thread analisis, jadi disimpan di AtomicReference, bukan state Compose.
     val ukuranLayar = remember { AtomicReference(IntSize.Zero) }
     val analisisExecutor = remember { Executors.newSingleThreadExecutor() }
@@ -209,6 +214,7 @@ fun KameraKtp(
 
         Row(
             Modifier
+                .fillMaxWidth()
                 .statusBarsPadding()
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -217,6 +223,24 @@ fun KameraKtp(
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali", tint = Color.White)
             }
             Text("Foto KTP", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.weight(1f))
+            // Senter membantu kalau ruangan gelap; tulisan KTP jadi lebih terbaca model.
+            IconButton(
+                onClick = {
+                    senterNyala = !senterNyala
+                    controller.enableTorch(senterNyala)
+                },
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(if (senterNyala) Color.White.copy(alpha = 0.9f) else Color.Black.copy(alpha = 0.35f)),
+            ) {
+                Icon(
+                    if (senterNyala) Icons.Filled.FlashOn else Icons.Filled.FlashOff,
+                    contentDescription = if (senterNyala) "Matikan senter" else "Nyalakan senter",
+                    tint = if (senterNyala) Color.Black else Color.White,
+                )
+            }
+            Spacer(Modifier.width(4.dp))
         }
 
         Column(

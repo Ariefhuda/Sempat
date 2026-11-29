@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -61,7 +62,8 @@ import com.sempatapps.core.designsystem.component.SecondaryButton
 
 /**
  * Figma: "Daftar - Foto KTP (Donatur/Penerima)" dan "Daftar - KTP Tidak Terbaca".
- * Foto diambil pakai [KameraKtp] (ada bingkai bantuan), lalu dibaca di HP (tidak dikirim ke server).
+ * Foto diambil pakai [KameraKtp] (ada bingkai bantuan) atau dipilih dari galeri, lalu langsung
+ * dibaca di HP (tidak dikirim ke server).
  */
 @Composable
 fun FotoKtpScreen(
@@ -80,6 +82,11 @@ fun FotoKtpScreen(
         } else {
             Toast.makeText(context, "Izin kamera dibutuhkan untuk memotret KTP", Toast.LENGTH_LONG).show()
         }
+    }
+
+    // Photo Picker sistem: tidak perlu izin baca galeri.
+    val pilihGaleri = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) viewModel.bacaKtp(uri, onKtpTerbaca)
     }
 
     if (kameraTerbuka) {
@@ -108,6 +115,9 @@ fun FotoKtpScreen(
                 PackageManager.PERMISSION_GRANTED
             if (sudahBoleh) kameraTerbuka = true else izinKamera.launch(Manifest.permission.CAMERA)
         },
+        onPilihGaleri = {
+            pilihGaleri.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        },
         onIsiManual = {
             viewModel.isiDataSendiri()
             onIsiManual()
@@ -120,6 +130,7 @@ private fun FotoKtpContent(
     statusScan: StatusScan,
     onBackClick: () -> Unit,
     onAmbilFoto: () -> Unit,
+    onPilihGaleri: () -> Unit,
     onIsiManual: () -> Unit,
 ) {
     Column(
@@ -145,6 +156,12 @@ private fun FotoKtpContent(
 
         Spacer(Modifier.height(14.dp))
         KartuAmbilFoto(statusScan = statusScan, onClick = onAmbilFoto)
+        Spacer(Modifier.height(12.dp))
+        SecondaryButton(
+            text = "Pilih dari Galeri",
+            onClick = onPilihGaleri,
+            enabled = statusScan != StatusScan.MEMBACA,
+        )
 
         if (statusScan == StatusScan.GAGAL) {
             Spacer(Modifier.height(20.dp))
@@ -241,11 +258,11 @@ private fun KartuAmbilFoto(statusScan: StatusScan, onClick: () -> Unit) {
 @Preview(widthDp = 402, heightDp = 874)
 @Composable
 private fun FotoKtpPreview() {
-    FotoKtpContent(statusScan = StatusScan.BELUM, onBackClick = {}, onAmbilFoto = {}, onIsiManual = {})
+    FotoKtpContent(statusScan = StatusScan.BELUM, onBackClick = {}, onAmbilFoto = {}, onPilihGaleri = {}, onIsiManual = {})
 }
 
 @Preview(name = "KTP Tidak Terbaca", widthDp = 402, heightDp = 874)
 @Composable
 private fun KtpTidakTerbacaPreview() {
-    FotoKtpContent(statusScan = StatusScan.GAGAL, onBackClick = {}, onAmbilFoto = {}, onIsiManual = {})
+    FotoKtpContent(statusScan = StatusScan.GAGAL, onBackClick = {}, onAmbilFoto = {}, onPilihGaleri = {}, onIsiManual = {})
 }
