@@ -228,6 +228,12 @@ class RegisterViewModel @Inject constructor(
                 aksi()
             } catch (e: ApiException) {
                 _state.update { it.copy(pesanError = e.message) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Mis. balasan server rusak. Lebih baik tampil pesan daripada aplikasi tertutup sendiri.
+                Log.w(TAG, "Gagal proses", e)
+                _state.update { it.copy(pesanError = "Terjadi kesalahan. Coba lagi.") }
             } finally {
                 _state.update { it.copy(sedangProses = false) }
             }

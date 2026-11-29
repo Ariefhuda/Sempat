@@ -72,6 +72,12 @@ class SempatApi @Inject constructor(private val client: HttpClient) {
     suspend fun masuk(noHp: String, password: String): SesiResponse =
         post("auth/masuk", MasukRequest(noHp, password)).body()
 
+    suspend fun kirimOtpMasuk(noHp: String): KirimOtpResponse =
+        post("auth/masuk/otp/kirim", KirimOtpRequest(noHp)).body()
+
+    suspend fun masukPakaiOtp(noHp: String, kode: String): SesiResponse =
+        post("auth/masuk/otp", CekOtpRequest(noHp, kode)).body()
+
     private suspend inline fun <reified T : Any> post(path: String, body: T): HttpResponse {
         val response = try {
             client.post(path) {

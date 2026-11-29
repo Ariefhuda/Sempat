@@ -1,6 +1,7 @@
 package com.sempatapps.presentation.auth.login
 
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -47,6 +48,8 @@ import com.sempatapps.core.designsystem.component.SecondaryButton
 import com.sempatapps.core.designsystem.component.SempatDialog
 import com.sempatapps.core.designsystem.component.SempatTextField
 import com.sempatapps.domain.model.HomeRole
+import com.sempatapps.presentation.auth.register.KodeVerifikasiContent
+import com.sempatapps.presentation.auth.register.hitungMundur
 
 /** Figma: "Login" + "Pop up Berhasil Login" (section 1. Akun & KTP / Register (Daftar & Masuk)). */
 @Composable
@@ -59,16 +62,38 @@ fun LoginScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
-    LoginContent(
-        state = state,
-        onNoHpChange = viewModel::ubahNoHp,
-        onPasswordChange = viewModel::ubahPassword,
-        onMasuk = viewModel::masuk,
-        // TODO: masuk pakai kode OTP (Figma "Masuk - Kode OTP") butuh endpoint OTP-masuk di server.
-        onMasukOtp = { Toast.makeText(context, "Masuk pakai kode OTP belum tersedia", Toast.LENGTH_SHORT).show() },
-        onDaftarClick = onDaftarClick,
-        onBackClick = onBackClick,
-    )
+    if (state.isiKode) {
+        // Layar kode sama dengan waktu daftar, cuma judulnya "Masuk".
+        BackHandler(onBack = viewModel::tutupIsiKode)
+        val sisaDetik = hitungMundur(state.bisaKirimUlangPada)
+        KodeVerifikasiContent(
+            judul = "Masuk",
+            noHp = state.noHp,
+            kode = state.kode,
+            terisiOtomatis = state.kodeTerisiOtomatis,
+            sisaDetik = sisaDetik,
+            sedangProses = state.sedangProses,
+            pesanError = state.pesanError,
+            onKodeChange = viewModel::ubahKode,
+            onKirimUlang = {
+                viewModel.kirimUlangKode {
+                    Toast.makeText(context, "Kode baru sudah dikirim", Toast.LENGTH_SHORT).show()
+                }
+            },
+            onLanjut = viewModel::masukPakaiKode,
+            onBackClick = viewModel::tutupIsiKode,
+        )
+    } else {
+        LoginContent(
+            state = state,
+            onNoHpChange = viewModel::ubahNoHp,
+            onPasswordChange = viewModel::ubahPassword,
+            onMasuk = viewModel::masuk,
+            onMasukOtp = viewModel::mintaKode,
+            onDaftarClick = onDaftarClick,
+            onBackClick = onBackClick,
+        )
+    }
 
     state.berhasilSebagai?.let { peran ->
         SempatDialog(
