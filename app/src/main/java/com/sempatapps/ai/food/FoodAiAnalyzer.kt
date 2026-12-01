@@ -129,15 +129,18 @@ object FoodAiAnalyzer {
             )
         }.toString()
 
-        val isVertexExpressKey = apiKey.startsWith("AQ.")
+        // Kunci AI Studio (termasuk yang diawali "AQ.") jalan di generativelanguage.
+        // Vertex AI hanya dicoba sebagai cadangan untuk kunci "AQ.", karena API-nya harus diaktifkan dulu di project Google.
+        val endpoints = buildList {
+            add { model: String -> "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey" }
+            if (apiKey.startsWith("AQ.")) {
+                add { model: String -> "https://aiplatform.googleapis.com/v1/publishers/google/models/$model:generateContent?key=$apiKey" }
+            }
+        }
+        val percobaan = endpoints.flatMap { url -> models.map { model -> model to url(model) } }
         var lastError: Throwable? = null
-        for (model in models) {
+        for ((model, url) in percobaan) {
             try {
-                val url = if (isVertexExpressKey) {
-                    "https://aiplatform.googleapis.com/v1/publishers/google/models/$model:generateContent?key=$apiKey"
-                } else {
-                    "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey"
-                }
                 val response = httpClient.post(url) {
                     contentType(ContentType.Application.Json)
                     setBody(requestBody)
@@ -146,7 +149,8 @@ object FoodAiAnalyzer {
                 if (!response.status.isSuccess()) {
                     Log.e("FoodAiAnalyzer", "Model $model failed HTTP ${response.status.value}: $raw")
                     lastError = FoodAiBusyException("Gemini HTTP ${response.status.value}")
-                    if (response.status.value == 404) continue
+                    // 403/404 = endpoint/model ini tidak bisa dipakai kunci ini: coba berikutnya.
+                    if (response.status.value == 403 || response.status.value == 404) continue
                     throw lastError
                 }
 
