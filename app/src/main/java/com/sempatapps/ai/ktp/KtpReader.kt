@@ -57,13 +57,11 @@ class KtpReader @Inject constructor(
     }
 
     /**
-     * Untuk bingkai kamera: kolom KTP yang terlihat di [frame] (sekali deteksi, tanpa OCR).
-     * Panggil dari background thread; cukup cepat untuk dijalankan berulang pada preview.
+     * Untuk bingkai kamera: kotak kolom KTP yang terlihat di [frame] (sekali deteksi, tanpa OCR),
+     * dalam koordinat [frame]. Panggil dari background thread; cukup cepat untuk preview.
      */
-    fun kolomTerlihat(frame: Bitmap): Set<String> =
-        detector.detect(frame)
-            .filter { it.confidence >= MIN_SKOR_BINGKAI }
-            .mapTo(mutableSetOf()) { it.label }
+    fun kolomTerlihat(frame: Bitmap): List<DetectedBox> =
+        detector.detect(frame).filter { it.confidence >= MIN_SKOR_BINGKAI }
 
     /** Deteksi di foto penuh dan di potongan tengah (lihat [potonganKandidat]), dalam koordinat foto asli. */
     private fun deteksiSemuaPotongan(photo: Bitmap): List<DetectedBox> =

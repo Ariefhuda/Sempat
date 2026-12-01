@@ -45,4 +45,32 @@ class BingkaiKtpTest {
         assertFalse(ktpTerlihat(setOf("name", "birth", "address", "gender", "job")))
         assertFalse(ktpTerlihat(setOf("nik", "name")))
     }
+
+    @Test
+    fun `kotak di potongan kembali ke posisi yang sama di layar`() {
+        // Layar 1080x2400, gambar 480x640 (FILL_CENTER, kiri-kanan terpotong).
+        val p = bingkaiDiGambar(1080, 2400, 480, 640)
+        val skala = 2400 / 640f
+        val geserX = (1080 - 480 * skala) / 2f
+        val kotak = DetectedBox("nik", 0.9f, left = 10f, top = 20f, right = 110f, bottom = 40f)
+
+        val layar = keLayar(kotak, p, 1080, 2400, 480, 640)
+
+        assertEquals("nik", layar.label)
+        assertEquals((p.kiri + 10f) * skala + geserX, layar.kiri, 0.01f)
+        assertEquals((p.atas + 20f) * skala, layar.atas, 0.01f)
+        assertEquals(100f * skala, layar.kanan - layar.kiri, 0.01f)
+        assertEquals(20f * skala, layar.bawah - layar.atas, 0.01f)
+    }
+
+    @Test
+    fun `tepi potongan kembali ke tepi bingkai plus kelonggaran di layar`() {
+        val p = bingkaiDiGambar(1000, 2000, 1000, 2000, kelonggaran = 0f)
+        val penuh = DetectedBox("x", 1f, 0f, 0f, p.lebar.toFloat(), p.tinggi.toFloat())
+
+        val layar = keLayar(penuh, p, 1000, 2000, 1000, 2000)
+
+        assertEquals(70f, layar.kiri, 1f)
+        assertEquals(930f, layar.kanan, 1f)
+    }
 }

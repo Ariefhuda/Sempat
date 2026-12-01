@@ -11,6 +11,8 @@
     <application
         android:name=".SempatApplication"
         android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:label="SemPat"
         android:supportsRtl="true"
         android:theme="@style/Theme.Sempat">

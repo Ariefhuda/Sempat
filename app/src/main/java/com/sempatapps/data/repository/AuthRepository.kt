@@ -6,6 +6,7 @@ import com.sempatapps.data.remote.DaftarRequest
 import com.sempatapps.data.remote.LokasiDto
 import com.sempatapps.data.remote.ApiException
 import com.sempatapps.data.remote.SempatApi
+import com.sempatapps.data.remote.SesiResponse
 import com.sempatapps.domain.model.HomeRole
 import com.sempatapps.domain.model.DataDaftar
 import javax.inject.Inject
@@ -24,6 +25,12 @@ interface AuthRepository {
 
     /** Masuk dengan nomor HP + password, lalu simpan sesinya di HP. @return peran akun. */
     suspend fun masuk(noHp: String, password: String): HomeRole
+
+    /** Minta kode OTP untuk masuk (nomor HP harus sudah terdaftar). */
+    suspend fun kirimOtpMasuk(noHp: String): OtpTerkirim
+
+    /** Masuk dengan nomor HP + kode OTP, lalu simpan sesinya di HP. @return peran akun. */
+    suspend fun masukPakaiOtp(noHp: String, kode: String): HomeRole
 }
 
 @Singleton
@@ -57,8 +64,18 @@ class ApiAuthRepository @Inject constructor(
         sessionStore.simpan(Sesi(sesi.token, data.peran, sesi.user.nama))
     }
 
-    override suspend fun masuk(noHp: String, password: String): HomeRole {
-        val sesi = api.masuk(noHp, password)
+    override suspend fun masuk(noHp: String, password: String): HomeRole =
+        simpanSesi(api.masuk(noHp, password))
+
+    override suspend fun kirimOtpMasuk(noHp: String): OtpTerkirim {
+        val response = api.kirimOtpMasuk(noHp)
+        return OtpTerkirim(response.kirimUlangDetik, response.kodeDev)
+    }
+
+    override suspend fun masukPakaiOtp(noHp: String, kode: String): HomeRole =
+        simpanSesi(api.masukPakaiOtp(noHp, kode))
+
+    private suspend fun simpanSesi(sesi: SesiResponse): HomeRole {
         val peran = runCatching { HomeRole.valueOf(sesi.user.peran) }.getOrNull()
             ?: throw ApiException("Peran akun tidak dikenal. Hubungi admin.")
         sessionStore.simpan(Sesi(sesi.token, peran, sesi.user.nama))
