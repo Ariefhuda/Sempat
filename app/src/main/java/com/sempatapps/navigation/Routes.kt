@@ -41,9 +41,3 @@ object BuatPasswordRoute
 
 @Serializable
 data class HomeRoute(val role: HomeRole)
-
-@Serializable
-object BantuanListRoute
-
-@Serializable
-data class BantuanDetailRoute(val id: String)

@@ -22,8 +22,6 @@ import com.sempatapps.presentation.auth.register.LokasiScreen
 import com.sempatapps.presentation.auth.register.PilihAlamatScreen
 import com.sempatapps.presentation.auth.register.RegisterScreen
 import com.sempatapps.presentation.auth.register.RegisterViewModel
-import com.sempatapps.presentation.home.HomeApp
-import com.sempatapps.presentation.home.HomeViewModel
 import com.sempatapps.presentation.onboarding.OnboardingScreen
 import com.sempatapps.presentation.splash.SplashScreen
 import com.sempatapps.presentation.splash.SplashViewModel
@@ -135,20 +133,15 @@ fun AppNavGraph() {
 
         composable<HomeRoute> { entry ->
             val route = entry.toRoute<HomeRoute>()
-            if (route.role == HomeRole.RECIPIENT) {
-                PenerimaApp(
-                    onKeluar = {
-                        navController.navigate(OnboardingRoute) {
-                            popUpTo(navController.graph.id) { inclusive = true }
-                        }
-                    },
-                )
-            } else {
-                val viewModel: HomeViewModel = hiltViewModel()
-                LaunchedEffect(route.role) {
-                    viewModel.refresh(route.role)
+            // Tiap peran punya navbar dan layar sendiri (DonaturNavGraph.kt / PenerimaNavGraph.kt).
+            val keHalamanAwal = {
+                navController.navigate(OnboardingRoute) {
+                    popUpTo(navController.graph.id) { inclusive = true }
                 }
-                HomeApp(role = route.role, repository = viewModel.repository)
+            }
+            when (route.role) {
+                HomeRole.DONOR -> DonaturApp(onKeluar = keHalamanAwal)
+                HomeRole.RECIPIENT -> PenerimaApp(onKeluar = keHalamanAwal)
             }
         }
     }

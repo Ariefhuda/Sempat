@@ -43,9 +43,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hasRoute
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -53,6 +53,12 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.sempatapps.R
+import com.sempatapps.core.designsystem.component.ItemNavbar
+import com.sempatapps.core.designsystem.component.SempatBottomBar
+import com.sempatapps.presentation.akun.AkunViewModel
+import com.sempatapps.presentation.bantuan.BantuanDetailScreen
+import com.sempatapps.presentation.bantuan.BantuanListScreen
+import com.sempatapps.presentation.bantuan.BantuanViewModel
 import com.sempatapps.presentation.penerima.AbuTeks
 import com.sempatapps.presentation.penerima.AjukanBantuanScreen
 import com.sempatapps.presentation.penerima.BerandaScreen
@@ -63,7 +69,6 @@ import com.sempatapps.presentation.penerima.Latar
 import com.sempatapps.presentation.penerima.Lokasi
 import com.sempatapps.presentation.penerima.NotificationHelper
 import com.sempatapps.presentation.penerima.NotifikasiScreen
-import com.sempatapps.presentation.penerima.PenerimaViewModel
 import com.sempatapps.presentation.penerima.PilihAlamatScreen
 import com.sempatapps.presentation.penerima.PilihLokasiScreen
 import com.sempatapps.presentation.penerima.ProfilScreen
@@ -76,10 +81,11 @@ import com.sempatapps.presentation.penerima.pesanAwalChat
 import com.sempatapps.presentation.penerima.userContoh
 import kotlinx.serialization.Serializable
 
-// ---- Rute layar penerima (bagian 4: cari & minta bantuan) ----
-// Tiga tab di bottom bar:
+// ---- Rute layar penerima (bagian 4: cari & minta bantuan, bagian 5: bantuan saya) ----
+// Empat tab di bottom bar:
 @Serializable internal object BerandaPenerimaRoute
 @Serializable internal object PanganPenerimaRoute
+@Serializable internal object BantuanPenerimaRoute
 @Serializable internal object ProfilPenerimaRoute
 
 // Layar di atas tab (bottom bar disembunyikan):
@@ -90,15 +96,20 @@ import kotlinx.serialization.Serializable
 @Serializable internal object PilihLokasiPenerimaRoute
 @Serializable internal object PilihAlamatPenerimaRoute
 @Serializable internal object ChatbotRoute
+@Serializable internal data class DetailBantuanRoute(val id: String)
 
 /**
- * Semua layar penerima, dengan bottom bar Beranda / Pangan / Profil.
+ * Semua layar penerima, dengan bottom bar Beranda / Pangan / Bantuan / Profil.
  * Dipanggil dari [AppNavGraph] waktu yang masuk adalah penerima.
  *
  * @param onKeluar dipanggil setelah sesi dihapus (tombol Keluar di Profil).
  */
 @Composable
-fun PenerimaApp(onKeluar: () -> Unit, viewModel: PenerimaViewModel = hiltViewModel()) {
+fun PenerimaApp(
+    onKeluar: () -> Unit,
+    viewModel: AkunViewModel = hiltViewModel(),
+    bantuanViewModel: BantuanViewModel = viewModel(),
+) {
     val navController = rememberNavController()
     val nama by viewModel.nama.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -115,19 +126,18 @@ fun PenerimaApp(onKeluar: () -> Unit, viewModel: PenerimaViewModel = hiltViewMod
 
     val entry by navController.currentBackStackEntryAsState()
     val tujuan = entry?.destination
-    val tabAktif = when {
-        tujuan == null -> null
-        tujuan.hasRoute<BerandaPenerimaRoute>() -> Tab.BERANDA
-        tujuan.hasRoute<PanganPenerimaRoute>() -> Tab.PANGAN
-        tujuan.hasRoute<ProfilPenerimaRoute>() -> Tab.PROFIL
-        else -> null
-    }
+    val tabAktif = Tab.entries.firstOrNull { tujuan?.hasRoute(it.rute::class) == true }
 
     Scaffold(
         containerColor = Latar,
         bottomBar = {
             if (tabAktif != null) {
-                BottomBarPenerima(aktif = tabAktif, onPilih = { navController.bukaTab(it) })
+                SempatBottomBar(
+                    items = Tab.entries.map { ItemNavbar(it.ikon, it.label) },
+                    aktif = tabAktif.ordinal,
+                    onPilih = { navController.bukaTab(Tab.entries[it].rute) },
+                    latar = Latar,
+                )
             }
         },
     ) { padding ->
@@ -159,6 +169,12 @@ fun PenerimaApp(onKeluar: () -> Unit, viewModel: PenerimaViewModel = hiltViewMod
                     onPanganClick = { navController.navigate(DetailPanganRoute(it.nama)) },
                 )
             }
+            composable<BantuanPenerimaRoute> {
+                BantuanListScreen(
+                    viewModel = bantuanViewModel,
+                    onBantuanClick = { navController.navigate(DetailBantuanRoute(it.id)) },
+                )
+            }
             composable<ProfilPenerimaRoute> {
                 ProfilScreen(
                     user = userContoh.copy(nama = nama.ifBlank { userContoh.nama }),
@@ -185,7 +201,7 @@ fun PenerimaApp(onKeluar: () -> Unit, viewModel: PenerimaViewModel = hiltViewMod
             composable<AjukanBantuanRoute> {
                 AjukanBantuanScreen(
                     onKembali = { navController.popBackStack() },
-                    onKeBeranda = { navController.bukaTab(Tab.BERANDA) },
+                    onKeBeranda = { navController.bukaTab(BerandaPenerimaRoute) },
                     onLihatStatus = { navController.lihatStatus() },
                 )
             }
@@ -222,6 +238,13 @@ fun PenerimaApp(onKeluar: () -> Unit, viewModel: PenerimaViewModel = hiltViewMod
             composable<ChatbotRoute> {
                 ChatbotScreen(onKembali = { navController.popBackStack() }, pesan = pesanChat)
             }
+            composable<DetailBantuanRoute> { e ->
+                BantuanDetailScreen(
+                    bantuanId = e.toRoute<DetailBantuanRoute>().id,
+                    viewModel = bantuanViewModel,
+                    onBackClick = { navController.popBackStack() },
+                )
+            }
         }
     }
 }
@@ -229,72 +252,14 @@ fun PenerimaApp(onKeluar: () -> Unit, viewModel: PenerimaViewModel = hiltViewMod
 private enum class Tab(val ikon: Int, val label: String, val rute: Any) {
     BERANDA(R.drawable.ic_home, "Beranda", BerandaPenerimaRoute),
     PANGAN(R.drawable.ic_food, "Pangan", PanganPenerimaRoute),
+    BANTUAN(R.drawable.ic_order, "Bantuan", BantuanPenerimaRoute),
     PROFIL(R.drawable.ic_profile, "Profil", ProfilPenerimaRoute),
 }
 
-/** Pindah tab seperti bottom bar umumnya: tiap tab ingat posisinya, back dari tab mana pun kembali ke Beranda. */
-private fun NavHostController.bukaTab(tab: Tab) {
-    navigate(tab.rute) {
-        popUpTo(graph.findStartDestination().id) { saveState = true }
-        launchSingleTop = true
-        restoreState = true
-    }
-}
-
-/** Belum ada layar status pengajuan; sementara status dilihat lewat Notifikasi, dengan back ke Beranda. */
-private fun NavHostController.lihatStatus() {
-    navigate(NotifikasiPenerimaRoute) {
-        popUpTo(BerandaPenerimaRoute)
-    }
-}
+/** Status pengajuan dilihat di tab Bantuan. */
+private fun NavHostController.lihatStatus() = bukaTab(BantuanPenerimaRoute)
 
 private fun tesNotifikasi(context: Context) {
     NotificationHelper.createChannel(context)
     NotificationHelper.show(context, "Pangan siap diambil", "Ini contoh notifikasi dari SEMPAT.")
-}
-
-@Composable
-private fun BottomBarPenerima(aktif: Tab, onPilih: (Tab) -> Unit) {
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .background(Latar)
-            .navigationBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 6.dp),
-    ) {
-        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(38.dp), color = Color.White, shadowElevation = 9.dp) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .height(70.dp),
-                horizontalArrangement = Arrangement.SpaceAround,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Tab.entries.forEach { tab ->
-                    val dipilih = tab == aktif
-                    Column(
-                        Modifier
-                            .widthIn(min = 58.dp)
-                            .clickable { onPilih(tab) },
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Box(
-                            Modifier
-                                .size(if (dipilih) 44.dp else 32.dp)
-                                .background(if (dipilih) TealMuda else Color.Transparent, CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Image(
-                                painterResource(tab.ikon),
-                                contentDescription = tab.label,
-                                modifier = Modifier.size(if (dipilih) 29.dp else 25.dp),
-                                colorFilter = ColorFilter.tint(if (dipilih) TealGelap else AbuTeks),
-                            )
-                        }
-                        if (!dipilih) Text(tab.label, color = AbuTeks, fontSize = 11.sp)
-                    }
-                }
-            }
-        }
-    }
 }

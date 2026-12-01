@@ -338,5 +338,6 @@ private fun ScanCard(onClick: () -> Unit) {
 @Composable
 private fun DonorHomePreview() {
     val repository = remember { DummyHomeRepository() }
-    HomeApp(HomeRole.DONOR, repository)
+    val data by repository.observe(HomeRole.DONOR).collectAsState()
+    DonorHome(data = data, onNotices = {}, onFood = {}, onDonation = {}, onCreateDonation = {})
 }

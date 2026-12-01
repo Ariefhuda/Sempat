@@ -1,4 +1,4 @@
-package com.sempatapps.presentation.penerima
+package com.sempatapps.presentation.akun
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -9,9 +9,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-/** Data akun yang dipakai bersama semua layar penerima. Isi layar lainnya masih data contoh. */
+/** Data akun dari sesi login, dipakai bersama layar donatur dan penerima. */
 @HiltViewModel
-class PenerimaViewModel @Inject constructor(
+class AkunViewModel @Inject constructor(
     private val sessionStore: SessionStore,
 ) : ViewModel() {
 
