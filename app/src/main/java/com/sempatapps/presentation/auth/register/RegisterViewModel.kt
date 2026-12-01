@@ -6,9 +6,9 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.sempatapps.ai.ktp.DetectedBox
 import com.sempatapps.ai.ktp.FotoKtpLoader
 import com.sempatapps.ai.ktp.KtpReader
-import com.sempatapps.ai.ktp.ktpTerlihat
 import com.sempatapps.data.location.AlamatGeocoder
 import com.sempatapps.data.location.Koordinat
 import com.sempatapps.data.remote.ApiException
@@ -69,8 +69,8 @@ class RegisterViewModel @Inject constructor(
 
     fun uriFotoBaru(): Uri = fotoLoader.buatUriBaru()
 
-    /** Dipanggil kamera untuk tiap preview (dari background thread): apakah KTP ada di dalam bingkai? */
-    fun ktpDalamBingkai(frame: Bitmap): Boolean = ktpTerlihat(ktpReader.kolomTerlihat(frame))
+    /** Dipanggil kamera untuk tiap preview (dari background thread): kolom KTP yang terlihat di bingkai. */
+    fun kolomDalamBingkai(frame: Bitmap): List<DetectedBox> = ktpReader.kolomTerlihat(frame)
 
     fun bacaKtp(uri: Uri, onTerbaca: () -> Unit) {
         _state.update { it.copy(statusScan = StatusScan.MEMBACA) }

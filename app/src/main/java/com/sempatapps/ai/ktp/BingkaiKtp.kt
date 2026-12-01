@@ -46,3 +46,30 @@ fun bingkaiDiGambar(
 fun ktpTerlihat(kolom: Set<String>): Boolean = "nik" in kolom && kolom.size >= MIN_KOLOM_TERLIHAT
 
 const val MIN_KOLOM_TERLIHAT = 4
+
+/** Kotak di layar, dalam piksel layar. */
+data class KotakLayar(val label: String, val kiri: Float, val atas: Float, val kanan: Float, val bawah: Float)
+
+/**
+ * Kebalikan [bingkaiDiGambar]: kotak hasil deteksi di potongan [p] dipetakan balik ke layar,
+ * dengan aturan FILL_CENTER yang sama, supaya bisa digambar tepat di atas KTP di preview.
+ */
+fun keLayar(
+    kotak: DetectedBox,
+    p: Potongan,
+    lebarLayar: Int,
+    tinggiLayar: Int,
+    lebarGambar: Int,
+    tinggiGambar: Int,
+): KotakLayar {
+    val skala = max(lebarLayar / lebarGambar.toFloat(), tinggiLayar / tinggiGambar.toFloat())
+    val geserX = (lebarLayar - lebarGambar * skala) / 2f
+    val geserY = (tinggiLayar - tinggiGambar * skala) / 2f
+    return KotakLayar(
+        label = kotak.label,
+        kiri = (kotak.left + p.kiri) * skala + geserX,
+        atas = (kotak.top + p.atas) * skala + geserY,
+        kanan = (kotak.right + p.kiri) * skala + geserX,
+        bawah = (kotak.bottom + p.atas) * skala + geserY,
+    )
+}
