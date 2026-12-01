@@ -32,6 +32,7 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       NIK_SECRET: ${NIK_SECRET}
       OTP_DEV_MODE: ${OTP_DEV_MODE:-false}
+      FONNTE_TOKEN: ${FONNTE_TOKEN:-}
     ports:
       # Untuk tes dari HP/laptop di jaringan yang sama: http://IP-container:8080
       - "8080:8080"

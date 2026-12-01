@@ -29,15 +29,18 @@ import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 class AuthRoutesTest {
 
-    private fun ApplicationTestBuilder.siapkan(): HttpClient {
+    private fun ApplicationTestBuilder.siapkan(
+        kirimWhatsApp: ((noHp: String, pesan: String) -> Boolean)? = null,
+    ): HttpClient {
         // Tiap test pakai database H2 baru di memori, mode MySQL.
         val db = Database.connect("jdbc:h2:mem:${UUID.randomUUID()};MODE=MySQL;DB_CLOSE_DELAY=-1", "org.h2.Driver")
         transaction(db) { SchemaUtils.create(*SEMUA_TABEL) }
         val tokens = TokenService("rahasia-test")
-        val auth = AuthService(db, tokens, nikSecret = "nik-test", otpDevMode = true)
+        val auth = AuthService(db, tokens, nikSecret = "nik-test", otpDevMode = true, kirimWhatsApp = kirimWhatsApp)
         application { module(Layanan.buat(db, tokens, auth)) }
         return createClient { install(ContentNegotiation) { json() } }
     }
@@ -126,5 +129,50 @@ class AuthRoutesTest {
         val response = client.postJson("/auth/daftar", daftarRequest("bukan-token"))
 
         assertEquals(HttpStatusCode.Unauthorized, response.status)
+    }
+
+    @Test
+    fun `kode OTP dikirim lewat WhatsApp ke nomor yang dinormalisasi`() = testApplication {
+        val terkirim = mutableListOf<Pair<String, String>>()
+        val client = siapkan { noHp, pesan -> terkirim.add(noHp to pesan); true }
+
+        val kirim = client.postJson("/auth/otp/kirim", KirimOtpRequest("0812-3456-7890")).body<KirimOtpResponse>()
+
+        assertEquals("6281234567890", terkirim.single().first)
+        assertTrue(kirim.kodeDev!! in terkirim.single().second)
+    }
+
+    @Test
+    fun `WhatsApp gagal terkirim boleh langsung coba lagi`() = testApplication {
+        var waNyala = false
+        val client = siapkan { _, _ -> waNyala }
+
+        val gagal = client.postJson("/auth/otp/kirim", KirimOtpRequest("081234567890"))
+        waNyala = true
+        val ulang = client.postJson("/auth/otp/kirim", KirimOtpRequest("081234567890"))
+
+        assertEquals(HttpStatusCode.BadGateway, gagal.status)
+        assertEquals(HttpStatusCode.OK, ulang.status)
+    }
+
+    @Test
+    fun `masuk pakai kode OTP dapat token sesi`() = testApplication {
+        val client = siapkan()
+        client.postJson("/auth/daftar", daftarRequest(client.verifikasi("081234567890")))
+
+        val kirim = client.postJson("/auth/masuk/otp/kirim", KirimOtpRequest("081234567890")).body<KirimOtpResponse>()
+        val sesi = client.postJson("/auth/masuk/otp", CekOtpRequest("081234567890", kirim.kodeDev!!)).body<SesiResponse>()
+
+        assertEquals("DONOR", sesi.user.peran)
+        assertEquals("6281234567890", sesi.user.noHp)
+    }
+
+    @Test
+    fun `nomor yang belum terdaftar tidak bisa minta kode masuk`() = testApplication {
+        val client = siapkan()
+
+        val response = client.postJson("/auth/masuk/otp/kirim", KirimOtpRequest("081234567890"))
+
+        assertEquals(HttpStatusCode.NotFound, response.status)
     }
 }

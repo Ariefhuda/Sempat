@@ -29,6 +29,13 @@ class LoginViewModelTest {
         override suspend fun kirimOtp(noHp: String) = OtpTerkirim(60, null)
         override suspend fun cekOtp(noHp: String, kode: String) = ""
         override suspend fun daftar(tokenVerifikasi: String, data: DataDaftar, password: String) = Unit
+
+        val kodeMasuk = mutableListOf<Pair<String, String>>()
+        override suspend fun kirimOtpMasuk(noHp: String) = OtpTerkirim(60, "123456")
+        override suspend fun masukPakaiOtp(noHp: String, kode: String): HomeRole {
+            kodeMasuk += noHp to kode
+            return hasil()
+        }
     }
 
     @Before
@@ -75,5 +82,31 @@ class LoginViewModelTest {
         assertEquals("Nomor HP atau password salah", vm.state.value.pesanError)
         assertNull(vm.state.value.berhasilSebagai)
         assertEquals(false, vm.state.value.sedangProses)
+    }
+
+    @Test
+    fun `masuk pakai kode OTP tidak butuh password`() {
+        val auth = FakeAuth { HomeRole.DONOR }
+        val vm = LoginViewModel(auth)
+        vm.ubahNoHp("81234567890")
+
+        vm.mintaKode()
+        vm.masukPakaiKode()
+
+        assertTrue(auth.panggilan.isEmpty())
+        assertEquals(listOf("81234567890" to "123456"), auth.kodeMasuk)
+        assertEquals(HomeRole.DONOR, vm.state.value.berhasilSebagai)
+    }
+
+    @Test
+    fun `nomor HP salah tidak minta kode OTP`() {
+        val vm = LoginViewModel(FakeAuth { HomeRole.DONOR })
+        vm.ubahNoHp("123")
+
+        vm.mintaKode()
+
+        assertTrue(vm.state.value.noHpSalah)
+        assertEquals(false, vm.state.value.isiKode)
+        assertEquals(false, vm.state.value.passwordKosong)
     }
 }

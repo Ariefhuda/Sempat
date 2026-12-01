@@ -52,6 +52,11 @@ android {
     androidResources {
         noCompress += "tflite"
     }
+
+    // Di unit test, fungsi Android (Log, SystemClock) mengembalikan 0/null, bukan error.
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 dependencies {

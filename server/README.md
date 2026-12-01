@@ -140,8 +140,10 @@ docker compose exec db sh -c 'mysqldump -u sempat -p"$MYSQL_PASSWORD" --no-table
 ## Catatan keamanan
 
 - `OTP_DEV_MODE=true` membuat kode OTP ikut dikirim ke app (terisi otomatis). Enak untuk tes,
-  tapi **matikan (`false`) kalau dipakai orang sungguhan**, lalu sambungkan ke pengirim WhatsApp/SMS
-  (lihat `TODO` di `AuthService.kirimOtp`).
+  tapi **matikan (`false`) kalau dipakai orang sungguhan**.
+- Kode OTP dikirim lewat WhatsApp memakai [Fonnte](https://fonnte.com): daftar, tambah device,
+  scan QR pakai WhatsApp HP pengirim, salin token-nya ke `.env` sebagai `FONNTE_TOKEN`, lalu
+  `docker compose up -d`. Kalau `FONNTE_TOKEN` kosong, kode cuma muncul di `docker compose logs api`.
 - File `.env` berisi rahasia: jangan di-commit, jangan dibagikan di grup.
 - NIK tidak disimpan utuh: hanya hash (untuk cek duplikat) dan versi tersamar `1271 •••• •••• 0001`.
 - Password disimpan sebagai hash bcrypt. Foto KTP tidak pernah dikirim ke server.
@@ -182,6 +184,8 @@ Error selalu berbentuk `{ "pesan": "..." }`; `401` = belum/sesi habis, `403` = p
 | POST | `/auth/otp/cek` | `{ "noHp", "kode" }` | `{ "tokenVerifikasi" }` (berlaku 15 menit) |
 | POST | `/auth/daftar` | data KTP + lokasi + password + `tokenVerifikasi` | `{ "token", "user" }`; `409` kalau NIK sudah terdaftar |
 | POST | `/auth/masuk` | `{ "noHp", "password" }` | `{ "token", "user" }`; `401` kalau salah |
+| POST | `/auth/masuk/otp/kirim` | `{ "noHp" }` | kode masuk dikirim ke WhatsApp; `404` kalau nomor belum terdaftar |
+| POST | `/auth/masuk/otp` | `{ "noHp", "kode" }` | `{ "token", "user" }`; `400` kalau kode salah/kedaluwarsa |
 | GET 🔒 | `/me` | – | profil + lokasi |
 | PUT 🔒 | `/me/lokasi` | `{ "latitude", "longitude", "alamat", "patokan" }` | profil terbaru |
 

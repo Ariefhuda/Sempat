@@ -73,15 +73,7 @@ fun KodeVerifikasiScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     var dialogTerkirim by rememberSaveable { mutableStateOf(false) }
 
-    // Hitung mundur "Kirim ulang dalam 00:59"
-    var sisaDetik by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(state.bisaKirimUlangPada) {
-        while (true) {
-            sisaDetik = ((state.bisaKirimUlangPada - SystemClock.elapsedRealtime()) / 1000L).coerceAtLeast(0L)
-            if (sisaDetik == 0L) break
-            delay(1000L)
-        }
-    }
+    val sisaDetik = hitungMundur(state.bisaKirimUlangPada)
     LaunchedEffect(Unit) { viewModel.hapusError() }
 
     KodeVerifikasiContent(
@@ -109,8 +101,9 @@ fun KodeVerifikasiScreen(
     }
 }
 
+/** Dipakai juga di layar Masuk (masuk pakai kode OTP), dengan judul "Masuk". */
 @Composable
-private fun KodeVerifikasiContent(
+internal fun KodeVerifikasiContent(
     noHp: String,
     kode: String,
     terisiOtomatis: Boolean,
@@ -121,6 +114,7 @@ private fun KodeVerifikasiContent(
     onKirimUlang: () -> Unit,
     onLanjut: () -> Unit,
     onBackClick: () -> Unit,
+    judul: String = "Daftar",
 ) {
     Column(
         modifier = Modifier
@@ -130,7 +124,7 @@ private fun KodeVerifikasiContent(
             .navigationBarsPadding()
             .padding(horizontal = 20.dp),
     ) {
-        JudulDaftar(onBackClick)
+        JudulDaftar(onBackClick, judul)
         Spacer(Modifier.height(16.dp))
         Text("Cek Nomor HP", style = Heading2, color = Primary)
         Spacer(Modifier.height(2.dp))
@@ -153,7 +147,7 @@ private fun KodeVerifikasiContent(
             Spacer(Modifier.height(20.dp))
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = if (sisaDetik > 0) "Kirim ulang dalam 00:%02d".format(sisaDetik) else "Belum dapat kode?",
+                    text = if (sisaDetik > 0) "Kirim ulang dalam %02d:%02d".format(sisaDetik / 60, sisaDetik % 60) else "Belum dapat kode?",
                     style = Body,
                     color = Ink,
                     modifier = Modifier.weight(1f),
@@ -186,13 +180,28 @@ private fun KodeVerifikasiContent(
     }
 }
 
-/** Header "< Daftar" (Figma: Heading 1, 32). Dipakai juga di layar Buat Password. */
+/** Sisa detik sampai tombol "Kirim Ulang" aktif lagi, berkurang tiap detik.
+ * Dipakai juga di layar Masuk. */
 @Composable
-internal fun JudulDaftar(onBackClick: () -> Unit) {
+internal fun hitungMundur(sampai: Long): Long {
+    var sisa by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(sampai) {
+        while (true) {
+            sisa = ((sampai - SystemClock.elapsedRealtime()) / 1000L).coerceAtLeast(0L)
+            if (sisa == 0L) break
+            delay(1000L)
+        }
+    }
+    return sisa
+}
+
+/** Header "< Daftar" (Figma: Heading 1, 32). Dipakai juga di layar Buat Password dan Masuk. */
+@Composable
+internal fun JudulDaftar(onBackClick: () -> Unit, judul: String = "Daftar") {
     Spacer(Modifier.height(2.dp))
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(19.dp)) {
         BackButton(onBackClick = onBackClick)
-        Text("Daftar", style = Heading1, color = Ink)
+        Text(judul, style = Heading1, color = Ink)
     }
 }
 
