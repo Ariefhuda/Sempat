@@ -66,16 +66,21 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import kotlinx.coroutines.launch
 import com.sempatapps.R
 import com.sempatapps.core.designsystem.*
 import com.sempatapps.data.repository.DummyHomeRepository
 import com.sempatapps.data.repository.HomeRepository
 import com.sempatapps.domain.model.*
+import com.sempatapps.presentation.donation.DonationFlowScreen
 
 // Kerangka beranda: mengatur pindah halaman dan memanggil HomeDonatur / HomePembeli.
 
-private enum class HomePage { HOME, NOTIFICATIONS, LOCATIONS, FOOD, CHAT }
+private enum class HomePage { HOME, NOTIFICATIONS, LOCATIONS, FOOD, CHAT, DONATE }
 
 private data class ChatMessage(val text: String, val fromUser: Boolean)
 
@@ -85,17 +90,17 @@ fun HomeApp(role: HomeRole, repository: HomeRepository) {
     var page by rememberSaveable { mutableStateOf(HomePage.HOME) }
     var selectedDonation by remember { mutableStateOf<Donation?>(null) }
     var showHelp by remember { mutableStateOf(false) }
-    var showFaq by remember { mutableStateOf(false) }
     val chatMessages = remember { mutableStateListOf(ChatMessage("Halo! Aku Yuk, asisten SEMPAT. Ada yang ingin kamu tanyakan tentang donasi pangan?", false)) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val outsideHome: (String) -> Unit = { name ->
         scope.launch { snackbar.showSnackbar("Alur $name disambungkan oleh modul terkait.") }
     }
+    val showBottomBar = page != HomePage.DONATE
 
     MaterialTheme(typography = Typography()) {
         Box(Modifier.fillMaxSize().background(Canvas)) {
-            Box(Modifier.fillMaxSize().padding(bottom = 94.dp)) {
+            Box(Modifier.fillMaxSize().padding(bottom = if (page == HomePage.CHAT) 94.dp else 0.dp)) {
                 when (page) {
                     HomePage.HOME -> if (role == HomeRole.DONOR) {
                         DonorHome(
@@ -103,7 +108,7 @@ fun HomeApp(role: HomeRole, repository: HomeRepository) {
                             onNotices = { page = HomePage.NOTIFICATIONS },
                             onFood = { page = HomePage.FOOD },
                             onDonation = { selectedDonation = it },
-                            onCreateDonation = { outsideHome("donasi pangan") }
+                            onCreateDonation = { page = HomePage.DONATE }
                         )
                     } else {
                         RecipientHome(
@@ -115,6 +120,20 @@ fun HomeApp(role: HomeRole, repository: HomeRepository) {
                             onHelp = { showHelp = true }
                         )
                     }
+                    HomePage.DONATE -> DonationFlowScreen(
+                        defaultPickupAddress = data.pickupAddress.ifBlank { "Alamat profil donatur" },
+                        onCloseToHome = { page = HomePage.HOME },
+                        onDonationCreated = { donation, recipientName ->
+                            repository.addDonation(donation, recipientName)
+                        },
+                        onRecipientAssigned = { donation, recipientName ->
+                            repository.markDonationAssigned(donation, recipientName)
+                        },
+                        onViewDonationDetail = { donation ->
+                            page = HomePage.HOME
+                            selectedDonation = donation
+                        }
+                    )
                     HomePage.NOTIFICATIONS -> NoticesPage(data, onBack = { page = HomePage.HOME }) {
                         repository.markNoticeRead(role, it)
                     }
@@ -133,7 +152,7 @@ fun HomeApp(role: HomeRole, repository: HomeRepository) {
                 if (page == HomePage.HOME && role == HomeRole.RECIPIENT) {
                     Button(
                         onClick = { page = HomePage.CHAT },
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 12.dp),
+                        modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 20.dp, bottom = 96.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Teal),
                         shape = RoundedCornerShape(32.dp)
                     ) {
@@ -141,15 +160,17 @@ fun HomeApp(role: HomeRole, repository: HomeRepository) {
                     }
                 }
             }
-            HomeBottomBar(
-                role = role,
-                activePage = page,
-                onHome = { page = HomePage.HOME },
-                onFood = { page = HomePage.FOOD },
-                onOutsideHome = outsideHome,
-                modifier = Modifier.align(Alignment.BottomCenter)
-            )
-            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 94.dp))
+            if (showBottomBar) {
+                HomeBottomBar(
+                    role = role,
+                    activePage = page,
+                    onHome = { page = HomePage.HOME },
+                    onFood = { page = HomePage.FOOD },
+                    onOutsideHome = outsideHome,
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                )
+            }
+            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = if (showBottomBar) 94.dp else 16.dp))
         }
     }
 
@@ -228,12 +249,12 @@ private fun chatReply(question: String): String = when {
 @Composable
 private fun NoticesPage(data: HomeData, onBack: () -> Unit, onRead: (String) -> Unit) {
     var expandedId by rememberSaveable { mutableStateOf<String?>(null) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(20.dp)) {
         PageTitle("Notifikasi", onBack)
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(18.dp))
         data.notices.groupBy { it.day }.forEach { (day, notices) ->
-            Text(day, color = Muted, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(6.dp))
+            Text(day, color = Muted, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
             notices.forEach { notice ->
                 NoticeCard(notice, expanded = expandedId == notice.id) {
                     expandedId = if (expandedId == notice.id) null else notice.id
@@ -248,14 +269,55 @@ private fun NoticesPage(data: HomeData, onBack: () -> Unit, onRead: (String) -> 
 
 @Composable
 private fun NoticeCard(notice: HomeNotice, expanded: Boolean, onClick: () -> Unit) {
-    Surface(Modifier.fillMaxWidth().clickable(onClick = onClick), shape = RoundedCornerShape(12.dp), border = androidx.compose.foundation.BorderStroke(1.dp, if (notice.isRead) PaleTeal else Teal), color = Canvas, shadowElevation = 2.dp) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("♡", color = Teal, fontSize = 31.sp)
-            Spacer(Modifier.width(16.dp))
-            Column {
-                Text(notice.title, color = DarkTeal, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                Text(notice.message, color = Ink, fontSize = 13.sp, lineHeight = 19.sp, maxLines = if (expanded) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis)
-                Text(if (expanded) "Sudah dibaca" else "Ketuk untuk membaca", color = Muted, fontSize = 11.sp)
+    val iconRes = when (notice.iconName) {
+        "picked_up" -> R.drawable.ic_notif_picked_up
+        "donated" -> R.drawable.ic_notif_donated
+        else -> null
+    }
+    Surface(
+        Modifier.fillMaxWidth().clickable(onClick = onClick),
+        shape = RoundedCornerShape(12.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, if (notice.isRead) FieldBorder else Primary),
+        color = Canvas,
+        shadowElevation = 2.dp
+    ) {
+        Row(Modifier.padding(horizontal = 18.dp, vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (iconRes != null) {
+                Image(
+                    painter = painterResource(iconRes),
+                    contentDescription = notice.title,
+                    modifier = Modifier.size(width = 61.dp, height = 67.dp),
+                    contentScale = ContentScale.Fit
+                )
+            } else {
+                Text("♡", color = Teal, fontSize = 31.sp)
+            }
+            Spacer(Modifier.width(20.dp))
+            Column(Modifier.weight(1f)) {
+                Text(notice.title, color = PrimaryDark, fontFamily = Figtree, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Spacer(Modifier.height(2.dp))
+                val formattedBody = buildAnnotatedString {
+                    val hl = notice.highlightText
+                    val idx = if (hl.isNotEmpty()) notice.message.indexOf(hl) else -1
+                    if (idx >= 0) {
+                        append(notice.message.substring(0, idx))
+                        withStyle(SpanStyle(color = Primary, fontWeight = FontWeight.Medium)) {
+                            append(hl)
+                        }
+                        append(notice.message.substring(idx + hl.length))
+                    } else {
+                        append(notice.message)
+                    }
+                }
+                Text(
+                    text = formattedBody,
+                    color = Ink,
+                    fontFamily = Figtree,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    maxLines = if (expanded || iconRes != null) Int.MAX_VALUE else 2,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }
@@ -283,13 +345,14 @@ private fun LocationsPage(data: HomeData, onBack: () -> Unit, onSelect: (String)
 
 @Composable
 private fun FoodPage(data: HomeData, onBack: () -> Unit, onDonation: (Donation) -> Unit) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(20.dp)) {
         PageTitle(if (data.role == HomeRole.DONOR) "Pangan Saya" else "Donasi Terdekat", onBack)
         Spacer(Modifier.height(20.dp))
         data.donations.forEach { donation ->
             RecommendationCard(donation) { onDonation(donation) }
             Spacer(Modifier.height(12.dp))
         }
+        Spacer(Modifier.navigationBarsPadding().height(96.dp))
     }
 }
 
@@ -298,7 +361,10 @@ private fun DonationDialog(donation: Donation, onDismiss: () -> Unit) {
     Dialog(onDismissRequest = onDismiss) {
         Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
             Column(Modifier.padding(18.dp)) {
-                Image(painterResource(photoRes(donation.imageName)), contentDescription = donation.name, modifier = Modifier.fillMaxWidth().height(168.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
+                DonationThumbnail(
+                    donation = donation,
+                    modifier = Modifier.fillMaxWidth().height(168.dp).clip(RoundedCornerShape(12.dp))
+                )
                 Spacer(Modifier.height(13.dp))
                 Text(donation.name, fontWeight = FontWeight.Bold, fontSize = 21.sp)
                 Text("${donation.category} · ${donation.quantity}", color = Muted)
@@ -313,7 +379,7 @@ private fun DonationDialog(donation: Donation, onDismiss: () -> Unit) {
 
 @Composable
 private fun HomeBottomBar(role: HomeRole, activePage: HomePage, onHome: () -> Unit, onFood: () -> Unit, onOutsideHome: (String) -> Unit, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth().background(Canvas).navigationBarsPadding().padding(horizontal = 20.dp, vertical = 6.dp)) {
+    Box(modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 10.dp)) {
         Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(38.dp), color = Canvas, shadowElevation = 9.dp) {
             Row(Modifier.fillMaxWidth().height(70.dp), horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
                 NavItem(R.drawable.ic_home, "Beranda", activePage == HomePage.HOME, onHome)

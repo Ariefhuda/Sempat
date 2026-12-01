@@ -10,7 +10,8 @@ data class Donation(
     val pickupAddress: String,
     val distance: String,
     val imageName: String,
-    val status: String
+    val status: String,
+    val imageUri: String? = null
 )
 
 data class HomeNotice(
@@ -18,7 +19,9 @@ data class HomeNotice(
     val title: String,
     val message: String,
     val day: String,
-    val isRead: Boolean = false
+    val isRead: Boolean = false,
+    val highlightText: String = "",
+    val iconName: String = ""
 )
 
 data class PickupLocation(
@@ -32,6 +35,7 @@ data class HomeData(
     val role: HomeRole,
     val donatedWeight: String = "",
     val sharedCount: String = "",
+    val pickupAddress: String = "",
     val selectedLocationId: String = "",
     val locations: List<PickupLocation> = emptyList(),
     val donations: List<Donation> = emptyList(),
@@ -41,3 +45,25 @@ data class HomeData(
     val selectedLocation: PickupLocation?
         get() = locations.firstOrNull { it.id == selectedLocationId }
 }
+
+data class DonationRecipient(
+    val id: String,
+    val type: String,
+    val name: String,
+    val needCategory: String,
+    val matchPercent: Int,
+    val distanceKm: Double,
+    val urgencyRank: Int
+)
+
+data class FoodCheckResult(
+    val name: String,
+    val category: String,
+    val weightLabel: String,
+    val condition: String,
+    val shelfLife: String,
+    val isEligible: Boolean,
+    val recommendation: String,
+    val imageName: String,
+    val imageUri: String? = null
+)
