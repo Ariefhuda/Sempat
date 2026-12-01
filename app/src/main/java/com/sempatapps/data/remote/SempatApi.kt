@@ -2,7 +2,9 @@ package com.sempatapps.data.remote
 
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
+import io.ktor.client.request.put
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -64,6 +66,8 @@ data class ProfilDto(
     val tanggalLahir: String,
     val kabupatenKota: String,
     val lokasi: LokasiDto?,
+    /** "/foto/<uuid>.jpg" dari server; pakai [alamatFoto] untuk alamat lengkapnya. null = belum ada foto. */
+    val fotoUrl: String? = null,
 )
 
 @Serializable
@@ -163,6 +167,31 @@ class SempatApi @Inject constructor(private val client: HttpClient) {
         postNoBody("notifikasi/$id/baca", token)
     }
 
+    /** Ganti foto profil. [jpeg] = isi file JPEG (sudah diperkecil di HP). */
+    suspend fun gantiFotoProfil(token: String, jpeg: ByteArray): ProfilDto =
+        request {
+            client.put("me/foto") {
+                header(HttpHeaders.Authorization, "Bearer $token")
+                contentType(ContentType.Image.JPEG)
+                setBody(jpeg)
+            }
+        }.body()
+
+    suspend fun hapusFotoProfil(token: String): ProfilDto =
+        request {
+            client.delete("me/foto") { header(HttpHeaders.Authorization, "Bearer $token") }
+        }.body()
+
+    /** Ganti alamat/titik lokasi akun (alamat usaha donatur, alamat penerima untuk cari pangan terdekat). */
+    suspend fun ubahLokasi(token: String, lokasi: LokasiDto): ProfilDto =
+        request {
+            client.put("me/lokasi") {
+                header(HttpHeaders.Authorization, "Bearer $token")
+                contentType(ContentType.Application.Json)
+                setBody(lokasi)
+            }
+        }.body()
+
     private suspend fun get(path: String, token: String): HttpResponse =
         request {
             client.get(path) {
@@ -199,3 +228,7 @@ class SempatApi @Inject constructor(private val client: HttpClient) {
         return response
     }
 }
+
+/** "/foto/abc.jpg" → "https://api-…/foto/abc.jpg" (alamat server dari BuildConfig.API_URL). */
+fun alamatFoto(path: String): String =
+    if (path.startsWith("http")) path else com.sempatapps.BuildConfig.API_URL.trimEnd('/') + "/" + path.trimStart('/')

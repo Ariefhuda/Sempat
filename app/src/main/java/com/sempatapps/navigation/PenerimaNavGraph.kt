@@ -74,7 +74,9 @@ import com.sempatapps.presentation.penerima.NotificationHelper
 import com.sempatapps.presentation.penerima.NotifikasiScreen
 import com.sempatapps.presentation.penerima.PilihAlamatScreen
 import com.sempatapps.presentation.penerima.PilihLokasiScreen
-import com.sempatapps.presentation.penerima.ProfilScreen
+import com.sempatapps.presentation.donation.ProfilDonaturScreen
+import android.widget.Toast
+import org.osmdroid.util.GeoPoint
 import com.sempatapps.presentation.penerima.TealGelap
 import com.sempatapps.presentation.penerima.TealMuda
 import com.sempatapps.presentation.penerima.TombolTanyaYuk
@@ -129,6 +131,17 @@ fun PenerimaApp(
     var lokasiTerpilih by rememberSaveable { mutableIntStateOf(0) }
     val alamatTerpilih = daftarLokasi.getOrNull(lokasiTerpilih)?.alamat ?: userContoh.alamat
     val profil by viewModel.profil.collectAsStateWithLifecycle()
+    val fotoProfil by viewModel.foto.collectAsStateWithLifecycle()
+    val sedangProsesFoto by viewModel.sedangProses.collectAsStateWithLifecycle()
+    val pesanAkun by viewModel.pesan.collectAsStateWithLifecycle()
+    val konteks = LocalContext.current
+    LaunchedEffect(pesanAkun) {
+        pesanAkun?.let {
+            Toast.makeText(konteks, it, Toast.LENGTH_LONG).show()
+            viewModel.pesanDitampilkan()
+        }
+    }
+    val titikAlamat = profil?.lokasi?.let { GeoPoint(it.latitude, it.longitude) }
     // Alamat waktu daftar jadi lokasi pertama (terpilih), di atas lokasi contoh.
     LaunchedEffect(profil) {
         val alamat = profil?.lokasi?.alamat?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
@@ -206,15 +219,22 @@ fun PenerimaApp(
                 }
             }
             composable<ProfilPenerimaRoute> {
-                ProfilScreen(
-                    user = userContoh.copy(
-                        nama = nama.ifBlank { userContoh.nama },
-                        noHp = profil?.noHp?.let(::formatNoHp) ?: userContoh.noHp,
-                        kota = profil?.kabupatenKota?.takeIf { it.isNotBlank() } ?: userContoh.kota,
-                    ),
-                    alamatUtama = alamatTerpilih,
-                    onUbahAlamat = { navController.navigate(PilihLokasiPenerimaRoute) },
-                    onKeluar = { viewModel.keluar(onKeluar) },
+                // Tampilan profil sama dengan donatur (Figma), beda judul alamat dan avatar bawaan.
+                ProfilDonaturScreen(
+                    namaPengguna = nama.ifBlank { "Nama Pengguna" },
+                    peranLabel = "Penerima Bantuan",
+                    kotaLabel = profil?.kabupatenKota?.takeIf { it.isNotBlank() } ?: userContoh.kota,
+                    nomorHp = profil?.noHp?.let(::formatNoHp) ?: "Nomor Handphone",
+                    alamatUsaha = alamatTerpilih,
+                    judulAlamat = "Alamat Saya",
+                    avatarBawaan = R.drawable.avatar_penerima,
+                    onBukaPilihAlamat = { navController.navigate(PilihLokasiPenerimaRoute) },
+                    onKeluarAkun = { viewModel.keluar(onKeluar) },
+                    fotoProfil = fotoProfil,
+                    sedangProsesFoto = sedangProsesFoto,
+                    onPilihFoto = viewModel::gantiFoto,
+                    onHapusFoto = viewModel::hapusFoto,
+                    titikAlamat = titikAlamat,
                 )
             }
 
@@ -255,7 +275,11 @@ fun PenerimaApp(
                 PilihLokasiScreen(
                     daftar = daftarLokasi,
                     terpilih = lokasiTerpilih,
-                    onPilih = { lokasiTerpilih = it },
+                    onPilih = {
+                        lokasiTerpilih = it
+                        // Lokasi terpilih = lokasi akun di server, dipakai untuk cari pangan terdekat.
+                        daftarLokasi.getOrNull(it)?.let { l -> viewModel.ubahAlamat(l.alamat) }
+                    },
                     onTambah = { navController.navigate(PilihAlamatPenerimaRoute) },
                     onKembali = { navController.popBackStack() },
                 )
@@ -266,6 +290,7 @@ fun PenerimaApp(
                     onKonfirmasi = { alamat ->
                         daftarLokasi += Lokasi(nama = "Alamat ${daftarLokasi.size + 1}", alamat = alamat)
                         lokasiTerpilih = daftarLokasi.lastIndex
+                        viewModel.ubahAlamat(alamat)
                         navController.popBackStack()
                     },
                 )

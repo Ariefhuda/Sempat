@@ -10,7 +10,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import android.widget.Toast
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import org.osmdroid.util.GeoPoint
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -83,6 +86,17 @@ fun DonaturApp(
     val data by repository.observe(HomeRole.DONOR).collectAsStateWithLifecycle()
     val nama by akunViewModel.nama.collectAsStateWithLifecycle()
     val profil by akunViewModel.profil.collectAsStateWithLifecycle()
+    val fotoProfil by akunViewModel.foto.collectAsStateWithLifecycle()
+    val sedangProsesFoto by akunViewModel.sedangProses.collectAsStateWithLifecycle()
+    val pesanAkun by akunViewModel.pesan.collectAsStateWithLifecycle()
+    val konteks = LocalContext.current
+    LaunchedEffect(pesanAkun) {
+        pesanAkun?.let {
+            Toast.makeText(konteks, it, Toast.LENGTH_LONG).show()
+            akunViewModel.pesanDitampilkan()
+        }
+    }
+    val titikAlamat = profil?.lokasi?.let { GeoPoint(it.latitude, it.longitude) }
     LaunchedEffect(Unit) { homeViewModel.refresh(HomeRole.DONOR) }
 
     // Donasi milik donatur di layar Pangan Saya. Belum dari server: data contoh
@@ -144,6 +158,11 @@ fun DonaturApp(
                     alamatUsaha = alamatUsaha,
                     onBukaPilihAlamat = { navController.navigate(PilihAlamatDonaturRoute) },
                     onKeluarAkun = { akunViewModel.keluar(onKeluar) },
+                    fotoProfil = fotoProfil,
+                    sedangProsesFoto = sedangProsesFoto,
+                    onPilihFoto = akunViewModel::gantiFoto,
+                    onHapusFoto = akunViewModel::hapusFoto,
+                    titikAlamat = titikAlamat,
                 )
             }
 
@@ -236,6 +255,7 @@ fun DonaturApp(
                     onBackClick = { navController.popBackStack() },
                     onKonfirmasiAlamat = { alamat ->
                         alamatUsaha = alamat
+                        akunViewModel.ubahAlamat(alamat)
                         navController.popBackStack()
                     },
                 )

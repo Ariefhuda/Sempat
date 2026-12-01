@@ -33,6 +33,10 @@ services:
       NIK_SECRET: ${NIK_SECRET}
       OTP_DEV_MODE: ${OTP_DEV_MODE:-false}
       FONNTE_TOKEN: ${FONNTE_TOKEN:-}
+      FOTO_DIR: /data/foto
+    volumes:
+      # Foto profil / pangan / bukti. Database hanya menyimpan alamatnya (/foto/<uuid>.jpg).
+      - foto-data:/data/foto
     ports:
       # Untuk tes dari HP/laptop di jaringan yang sama: http://IP-container:8080
       - "8080:8080"
@@ -68,3 +72,4 @@ services:
 
 volumes:
   db-data:
+  foto-data:

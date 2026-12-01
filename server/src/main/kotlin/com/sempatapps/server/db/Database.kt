@@ -16,10 +16,12 @@ fun connectDatabase(url: String, user: String, password: String): Database {
         },
     )
     val db = Database.connect(dataSource)
-    // Untuk sekarang tabel dibuat otomatis waktu server nyala.
+    // Tabel dan kolom baru dibuat otomatis waktu server nyala (data lama tidak diubah),
+    // jadi database yang sudah jalan ikut dapat kolom baru, mis. users.foto_profil.
     // Kalau nanti struktur tabel sering berubah, ganti pakai migrasi (mis. Flyway).
     transaction(db) {
-        SchemaUtils.create(*SEMUA_TABEL)
+        @Suppress("DEPRECATION")
+        SchemaUtils.createMissingTablesAndColumns(*SEMUA_TABEL)
     }
     return db
 }

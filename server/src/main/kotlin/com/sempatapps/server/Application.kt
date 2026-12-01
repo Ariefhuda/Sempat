@@ -19,6 +19,17 @@ import com.sempatapps.server.donasi.BuatDonasiRequest
 import com.sempatapps.server.donasi.DonasiService
 import com.sempatapps.server.notifikasi.NotifikasiService
 import com.sempatapps.server.profil.ProfilService
+import com.sempatapps.server.foto.FotoService
+import io.ktor.http.HttpHeaders
+import io.ktor.server.request.contentLength
+import io.ktor.server.request.receiveChannel
+import io.ktor.server.response.header
+import io.ktor.server.response.respondFile
+import io.ktor.server.routing.delete
+import io.ktor.utils.io.readRemaining
+import kotlinx.io.readByteArray
+import kotlinx.serialization.Serializable
+import java.io.File
 import io.ktor.server.auth.authenticate
 import io.ktor.server.routing.RoutingCall
 import io.ktor.server.routing.put
@@ -54,7 +65,7 @@ fun main() {
     val auth = AuthService(db, tokens, config.nikSecret, config.otpDevMode, fonnte?.let { it::kirim })
 
     embeddedServer(Netty, port = config.port, host = "0.0.0.0") {
-        module(Layanan.buat(db, tokens, auth))
+        module(Layanan.buat(db, tokens, auth, File(config.fotoDir)))
     }.start(wait = true)
 }
 
@@ -65,10 +76,15 @@ class Layanan(
     val profil: ProfilService,
     val donasi: DonasiService,
     val notifikasi: NotifikasiService,
+    val foto: FotoService,
 ) {
     companion object {
-        fun buat(db: Database, tokens: TokenService, auth: AuthService) =
-            Layanan(tokens, auth, ProfilService(db), DonasiService(db), NotifikasiService(db))
+        fun buat(
+            db: Database,
+            tokens: TokenService,
+            auth: AuthService,
+            fotoDir: File = File(System.getProperty("java.io.tmpdir"), "sempat-foto"),
+        ) = Layanan(tokens, auth, ProfilService(db), DonasiService(db), NotifikasiService(db), FotoService(fotoDir))
     }
 }
 
@@ -94,6 +110,15 @@ fun Application.module(layanan: Layanan) {
 
     routing {
         get("/health") { call.respondText("ok") }
+
+        // Foto boleh dibuka tanpa token: nama file acak (UUID), jadi tidak bisa ditebak.
+        get("/foto/{nama}") {
+            val file = layanan.foto.file(call.parameters["nama"].orEmpty())
+                ?: throw ApiException(404, "Foto tidak ditemukan")
+            // Nama file tidak pernah dipakai ulang, jadi aman di-cache lama oleh HP.
+            call.response.header(HttpHeaders.CacheControl, "public, max-age=31536000, immutable")
+            call.respondFile(file)
+        }
 
         route("/auth") {
             post("/otp/kirim") {
@@ -124,6 +149,19 @@ fun Application.module(layanan: Layanan) {
                 put("/lokasi") {
                     call.respond(layanan.profil.ubahLokasi(call.pengguna().id, call.receive<LokasiDto>()))
                 }
+                // Body = isi file gambar mentah (Content-Type image/jpeg|png|webp), maks 3 MB.
+                put("/foto") {
+                    call.respond(layanan.profil.gantiFoto(call.pengguna().id, call.terimaFoto(), layanan.foto))
+                }
+                delete("/foto") {
+                    call.respond(layanan.profil.hapusFoto(call.pengguna().id, layanan.foto))
+                }
+            }
+
+            // Unggah foto umum (foto pangan donasi, bukti pengajuan). Balasan: {"url": "/foto/<uuid>.jpg"},
+            // lalu url itu dikirim di BuatDonasiRequest.fotoUrl / AjukanRequest.buktiUrl.
+            post("/foto") {
+                call.respond(HttpStatusCode.Created, FotoTersimpan(layanan.foto.simpan(call.terimaFoto())))
             }
 
             route("/donasi") {
@@ -175,6 +213,18 @@ fun Application.module(layanan: Layanan) {
             }
         }
     }
+}
+
+@Serializable
+data class FotoTersimpan(val url: String)
+
+/** Baca body gambar dengan batas ukuran, supaya upload raksasa tidak menghabiskan memori server. */
+private suspend fun RoutingCall.terimaFoto(): ByteArray {
+    val panjang = request.contentLength()
+    if (panjang != null && panjang > FotoService.MAKS_BYTE) throw ApiException(413, "Ukuran foto maksimal 3 MB")
+    val isi = receiveChannel().readRemaining(FotoService.MAKS_BYTE.toLong() + 1).readByteArray()
+    if (isi.size > FotoService.MAKS_BYTE) throw ApiException(413, "Ukuran foto maksimal 3 MB")
+    return isi
 }
 
 private fun RoutingCall.idParam(): UUID =

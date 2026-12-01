@@ -14,6 +14,8 @@ WORKDIR /app
 RUN useradd --system sempat
 # --chown: tanpa ini jar milik root dengan izin 600 dan tidak bisa dibaca user sempat
 COPY --from=build --chown=sempat:sempat /src/build/install/sempat-server ./
+# Folder foto dibuat dulu dengan pemilik sempat, supaya volume foto-data ikut bisa ditulis.
+RUN mkdir -p /data/foto && chown sempat:sempat /data/foto
 USER sempat
 EXPOSE 8080
 CMD ["./bin/sempat-server"]

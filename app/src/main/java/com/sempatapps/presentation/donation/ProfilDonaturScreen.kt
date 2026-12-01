@@ -58,6 +58,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.sempatapps.R
 import com.sempatapps.core.designsystem.Canvas
 import com.sempatapps.core.designsystem.Figtree
 import com.sempatapps.core.designsystem.Heading
@@ -70,6 +71,9 @@ import com.sempatapps.core.designsystem.PrimaryLightHover
 import com.sempatapps.core.designsystem.Sora
 import com.sempatapps.core.designsystem.Teal
 import com.sempatapps.core.designsystem.component.BackButton
+import com.sempatapps.core.designsystem.component.AvatarProfil
+import com.sempatapps.core.designsystem.component.PetaOsm
+import org.osmdroid.util.GeoPoint
 
 /**
  * Halaman 5: "Profil Donatur" beserta 2 Pop-up ("Pop up Ganti alamat" & "Pop up Log Out")
@@ -84,6 +88,17 @@ fun ProfilDonaturScreen(
     alamatUsaha: String = "Jalan Jamin Ginting Medan, Sumatera Utara",
     onBukaPilihAlamat: () -> Unit = {},
     onKeluarAkun: () -> Unit = {},
+    /** "Alamat Usaha" untuk donatur, "Alamat Saya" untuk penerima (Figma). */
+    judulAlamat: String = "Alamat Usaha",
+    /** Ilustrasi avatar kalau belum ada foto profil. */
+    avatarBawaan: Int = R.drawable.avatar_donatur,
+    /** File / alamat foto profil (lihat AkunViewModel.foto). null = pakai [avatarBawaan]. */
+    fotoProfil: Any? = null,
+    sedangProsesFoto: Boolean = false,
+    onPilihFoto: (android.net.Uri) -> Unit = {},
+    onHapusFoto: () -> Unit = {},
+    /** Titik alamat di peta mini. null = gambar peta contoh. */
+    titikAlamat: GeoPoint? = null,
 ) {
     var showPopupGantiAlamat by rememberSaveable { mutableStateOf(false) }
     var showPopupLogOut by rememberSaveable { mutableStateOf(false) }
@@ -108,22 +123,15 @@ fun ProfilDonaturScreen(
 
         Spacer(Modifier.height(16.dp))
 
-        // Avatar Donatur
-        Box(
-            modifier = Modifier
-                .size(104.dp)
-                .clip(CircleShape)
-                .background(PaleTeal)
-                .border(2.5.dp, Teal, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = Icons.Default.Person,
-                contentDescription = namaPengguna,
-                tint = Primary,
-                modifier = Modifier.size(62.dp),
-            )
-        }
+        // Avatar: foto profil (bisa diganti) atau ilustrasi bawaan
+        AvatarProfil(
+            foto = fotoProfil,
+            bawaan = avatarBawaan,
+            sedangProses = sedangProsesFoto,
+            onPilihFoto = onPilihFoto,
+            onHapusFoto = onHapusFoto,
+            ukuran = 104.dp,
+        )
 
         Spacer(Modifier.height(12.dp))
 
@@ -194,7 +202,7 @@ fun ProfilDonaturScreen(
 
         // Seksi 2: Alamat Usaha
         Text(
-            text = "Alamat Usaha",
+            text = judulAlamat,
             fontFamily = Figtree,
             fontWeight = FontWeight.Bold,
             fontSize = 14.sp,
@@ -205,6 +213,7 @@ fun ProfilDonaturScreen(
 
         AlamatUsahaCard(
             alamat = alamatUsaha,
+            titik = titikAlamat,
             onUbahAlamatClick = { showPopupGantiAlamat = true },
         )
 
@@ -302,6 +311,7 @@ private fun ProfilInfoTile(
 @Composable
 private fun AlamatUsahaCard(
     alamat: String,
+    titik: GeoPoint?,
     onUbahAlamatClick: () -> Unit,
 ) {
     Card(
@@ -320,6 +330,12 @@ private fun AlamatUsahaCard(
                     .background(Color(0xFFEAF4F2)),
                 contentAlignment = Alignment.Center,
             ) {
+                if (titik != null) {
+                    // Peta asli (OpenStreetMap) di titik alamat. Lapisan di atasnya menangkap sentuhan,
+                    // supaya halaman tetap bisa digulir dan sentuhan membuka Ubah Alamat.
+                    PetaOsm(pusat = titik, bisaDigeser = false, modifier = Modifier.fillMaxSize())
+                    Box(Modifier.matchParentSize().clickable(onClick = onUbahAlamatClick))
+                } else
                 // Garis jalan simulasi peta
                 ComposeCanvas(modifier = Modifier.fillMaxSize()) {
                     drawLine(

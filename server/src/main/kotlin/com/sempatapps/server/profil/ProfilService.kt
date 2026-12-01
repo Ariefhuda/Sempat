@@ -8,7 +8,9 @@ import kotlinx.serialization.Serializable
 import org.jetbrains.exposed.sql.Database
 import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.transactions.transaction
+import org.jetbrains.exposed.sql.update
 import org.jetbrains.exposed.sql.upsert
+import com.sempatapps.server.foto.FotoService
 import java.time.format.DateTimeFormatter
 import java.util.UUID
 
@@ -24,6 +26,8 @@ data class ProfilDto(
     val tanggalLahir: String,
     val kabupatenKota: String,
     val lokasi: LokasiDto?,
+    /** Alamat foto profil ("/foto/<uuid>.jpg"), digabung dengan alamat server di app. null = belum ada. */
+    val fotoUrl: String? = null,
 )
 
 class ProfilService(private val db: Database) {
@@ -40,7 +44,31 @@ class ProfilService(private val db: Database) {
             tanggalLahir = u[Users.tanggalLahir].format(FORMAT_TANGGAL),
             kabupatenKota = u[Users.kabupatenKota],
             lokasi = lokasi(userId),
+            fotoUrl = u[Users.fotoProfil],
         )
+    }
+
+    /** Ganti foto profil. Foto lama dihapus dari disk. */
+    fun gantiFoto(userId: UUID, isi: ByteArray, foto: FotoService): ProfilDto {
+        val baru = foto.simpan(isi)
+        val lama = transaction(db) {
+            val lama = Users.selectAll().where { Users.id eq userId }.singleOrNull()?.get(Users.fotoProfil)
+            Users.update({ Users.id eq userId }) { it[fotoProfil] = baru }
+            lama
+        }
+        foto.hapus(lama)
+        return ambil(userId)
+    }
+
+    /** Hapus foto profil (kembali ke avatar bawaan). */
+    fun hapusFoto(userId: UUID, foto: FotoService): ProfilDto {
+        val lama = transaction(db) {
+            val lama = Users.selectAll().where { Users.id eq userId }.singleOrNull()?.get(Users.fotoProfil)
+            Users.update({ Users.id eq userId }) { it[fotoProfil] = null }
+            lama
+        }
+        foto.hapus(lama)
+        return ambil(userId)
     }
 
     fun ubahLokasi(userId: UUID, lokasi: LokasiDto): ProfilDto {

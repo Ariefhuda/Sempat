@@ -17,6 +17,8 @@ object Users : Table("users") {
     val tanggalLahir = date("tanggal_lahir")
     val kabupatenKota = varchar("kabupaten_kota", 100)
     val passwordHash = varchar("password_hash", 72)
+    /** Alamat foto profil, mis. "/foto/<uuid>.jpg" (filenya di folder FOTO_DIR, lihat FotoService). null = belum ada. */
+    val fotoProfil = varchar("foto_profil", 100).nullable()
     val dibuatPada = timestamp("dibuat_pada")
 
     override val primaryKey = PrimaryKey(id)

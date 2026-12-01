@@ -16,6 +16,8 @@ data class Config(
     val otpDevMode: Boolean,
     /** Token Fonnte untuk kirim OTP lewat WhatsApp. Kosong = kode cuma dicetak di log server. */
     val fonnteToken: String?,
+    /** Folder penyimpanan foto (profil, pangan, bukti). Di Docker: volume foto-data. */
+    val fotoDir: String,
 ) {
     companion object {
         fun fromEnv(): Config = Config(
@@ -27,6 +29,7 @@ data class Config(
             nikSecret = env("NIK_SECRET"),
             otpDevMode = env("OTP_DEV_MODE", "false").toBoolean(),
             fonnteToken = System.getenv("FONNTE_TOKEN")?.takeIf { it.isNotBlank() },
+            fotoDir = env("FOTO_DIR", "data/foto"),
         )
 
         private fun env(name: String, default: String? = null): String =
