@@ -95,12 +95,8 @@ fun BantuanDetailScreen(
     bantuanId: String,
     viewModel: BantuanViewModel = viewModel(),
     onBackClick: () -> Unit,
-    onChatClick: (BantuanPenerima) -> Unit = {
-        // TODO Milestone 4: buka BantuanChatScreen
-    },
-    onCallClick: (BantuanPenerima) -> Unit = {
-        // TODO Milestone 4: buka layar panggilan suara
-    },
+    onChatClick: (BantuanPenerima) -> Unit = {},
+    onCallClick: (BantuanPenerima) -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val bantuan = uiState.semuaBantuan.firstOrNull { it.id == bantuanId }

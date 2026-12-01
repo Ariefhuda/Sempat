@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -100,7 +101,9 @@ fun BerandaScreen(
     daftar: List<Pangan> = panganContoh,
     onNotifikasi: () -> Unit = {},
     onLokasi: () -> Unit = {},
-    onPanganClick: (Pangan) -> Unit = {}
+    onPanganClick: (Pangan) -> Unit = {},
+    onMintaBantuan: () -> Unit = {},
+    onLihatSemua: () -> Unit = {},
 ) {
     Column(
         modifier = Modifier
@@ -193,8 +196,103 @@ fun BerandaScreen(
             }
         }
 
+        Spacer(Modifier.height(20.dp))
+        KartuButuhBantuan(onMintaBantuan)
+
+        // Rekomendasi: yang waktunya paling mepet dulu, supaya cepat diambil.
+        Spacer(Modifier.height(20.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Rekomendasi Pangan", fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f))
+            Text(
+                "Lihat Semua",
+                color = TealGelap,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp,
+                textDecoration = TextDecoration.Underline,
+                modifier = Modifier.clickable(onClick = onLihatSemua).padding(4.dp),
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        daftar.sortedBy { it.sisaMenit }.take(3).forEach { pangan ->
+            KartuRekomendasi(pangan, onClick = { onPanganClick(pangan) })
+            Spacer(Modifier.height(10.dp))
+        }
+
         // Ruang di bawah supaya tidak tertutup tombol Tanya Yuk
         Spacer(Modifier.height(96.dp))
+    }
+}
+
+/** Kartu "Butuh Bantuan Pangan?" di beranda (Figma: Beranda - Penerima). */
+@Composable
+private fun KartuButuhBantuan(onMintaBantuan: () -> Unit) {
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        border = BorderStroke(1.dp, TealGelap),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Butuh Bantuan Pangan?", color = TealGelap, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Spacer(Modifier.height(4.dp))
+                Text("Ajukan bantuan dan dapatkan pangan yang tersedia", fontSize = 12.sp, color = AbuTeks)
+                Spacer(Modifier.height(12.dp))
+                Button(
+                    onClick = onMintaBantuan,
+                    shape = RoundedCornerShape(24.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = TealGelap),
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
+                ) {
+                    Text("Minta Bantuan", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                }
+            }
+            Image(
+                painter = painterResource(R.drawable.donation_illustration),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.size(110.dp),
+            )
+        }
+    }
+}
+
+/** Satu baris di "Rekomendasi Pangan": gambar kiri, nama + berat + sisa waktu kanan. */
+@Composable
+private fun KartuRekomendasi(pangan: Pangan, onClick: () -> Unit) {
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick),
+    ) {
+        Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(84.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Teal.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(
+                    painter = painterResource(gambarKategori(pangan.kategori)),
+                    contentDescription = pangan.nama,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(56.dp),
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(pangan.kategori, fontSize = 11.sp, color = AbuTeks)
+                Text(pangan.nama, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Spacer(Modifier.height(10.dp))
+                Text(teksSisaWaktu(pangan.sisaMenit), color = Orange, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Text("${pangan.beratGram}g", color = TealGelap, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.align(Alignment.Top))
+        }
     }
 }
 

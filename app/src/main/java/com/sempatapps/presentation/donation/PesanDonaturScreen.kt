@@ -112,23 +112,53 @@ fun PesanDonaturScreen(
     onRincianClick: () -> Unit = {},
 ) {
     val daftarPesan = remember { mutableStateListOf(*samplePesanDonaturList.toTypedArray()) }
+    RuangPesan(
+        namaLawan = item.namaPenerima ?: "Panti Asuhan\nFasilkom",
+        gambarPangan = item.imageRes,
+        namaPangan = item.nama,
+        beratPangan = item.berat.replace("g", " gram"),
+        pesan = daftarPesan,
+        sesiBerakhir = sesiBerakhir,
+        onKirim = { teks ->
+            daftarPesan.add(PesanChatDonatur(id = "msg-${daftarPesan.size + 1}", teks = teks, dariDonatur = true))
+        },
+        onBackClick = onBackClick,
+        onTelpClick = onTelpClick,
+        onRincianClick = onRincianClick,
+    )
+}
+
+/**
+ * Tampilan chat antara donatur dan penerima. Dipakai dua sisi:
+ * donatur ([PesanDonaturScreen]) dan penerima (chat dari detail Bantuan).
+ *
+ * @param pesan [PesanChatDonatur.dariDonatur] di sini berarti "dikirim oleh saya" (bubble kanan).
+ */
+@Composable
+fun RuangPesan(
+    namaLawan: String,
+    gambarPangan: Int,
+    namaPangan: String,
+    beratPangan: String,
+    pesan: List<PesanChatDonatur>,
+    sesiBerakhir: Boolean,
+    onKirim: (String) -> Unit,
+    onBackClick: () -> Unit,
+    onTelpClick: () -> Unit,
+    onRincianClick: () -> Unit,
+) {
+    val daftarPesan = pesan
     var draftPesan by rememberSaveable { mutableStateOf("") }
 
     val kirimPesan = {
         val teks = draftPesan.trim()
         if (teks.isNotEmpty() && !sesiBerakhir) {
-            daftarPesan.add(
-                PesanChatDonatur(
-                    id = "msg-${daftarPesan.size + 1}",
-                    teks = teks,
-                    dariDonatur = true,
-                ),
-            )
+            onKirim(teks)
             draftPesan = ""
         }
     }
 
-    val namaTampil = if (sesiBerakhir) "Nama\nDisembunyikan" else (item.namaPenerima ?: "Panti Asuhan\nFasilkom")
+    val namaTampil = if (sesiBerakhir) "Nama\nDisembunyikan" else namaLawan
 
     Column(
         modifier = Modifier
@@ -218,8 +248,8 @@ fun PesanDonaturScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Image(
-                        painter = painterResource(item.imageRes),
-                        contentDescription = item.nama,
+                        painter = painterResource(gambarPangan),
+                        contentDescription = namaPangan,
                         modifier = Modifier
                             .size(56.dp)
                             .clip(RoundedCornerShape(10.dp)),
@@ -228,7 +258,7 @@ fun PesanDonaturScreen(
                     Spacer(Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = item.nama,
+                            text = namaPangan,
                             fontFamily = Figtree,
                             fontWeight = FontWeight.Bold,
                             fontSize = 16.sp,
@@ -236,7 +266,7 @@ fun PesanDonaturScreen(
                         )
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            text = item.berat.replace("g", " gram"),
+                            text = beratPangan,
                             fontFamily = Figtree,
                             fontSize = 13.sp,
                             color = Muted,
@@ -415,6 +445,8 @@ fun PesanDonaturScreen(
 @Composable
 fun TeleponPenerimaScreen(
     namaPenerima: String = "Panti Asuhan\nFasilkom",
+    /** Label di atas nama: "Penerima" (dipanggil donatur) atau "Pemberi Bantuan" (dipanggil penerima). */
+    labelPeran: String = "Penerima",
     onEndCallClick: () -> Unit = {},
 ) {
     var detikPanggilan by rememberSaveable { mutableIntStateOf(2) }
@@ -444,7 +476,7 @@ fun TeleponPenerimaScreen(
         Spacer(Modifier.height(56.dp))
 
         Text(
-            text = "Penerima",
+            text = labelPeran,
             fontFamily = Figtree,
             fontWeight = FontWeight.Bold,
             fontSize = 14.sp,

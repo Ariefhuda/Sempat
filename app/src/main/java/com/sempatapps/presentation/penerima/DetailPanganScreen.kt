@@ -33,7 +33,8 @@ import androidx.compose.ui.window.Dialog
 fun DetailPanganScreen(
     pangan: Pangan,
     onKembali: () -> Unit = {},
-    onLihatStatus: () -> Unit = {}
+    onLihatStatus: () -> Unit = {},
+    onAjukan: () -> Unit = {},
 ) {
     var dialogKonfirmasi by remember { mutableStateOf(false) }
     var dialogBerhasil by remember { mutableStateOf(false) }
@@ -220,7 +221,7 @@ fun DetailPanganScreen(
             teksKiri = "Batal",
             onKiri = { dialogKonfirmasi = false },
             teksKanan = "Ya, Ajukan",
-            onKanan = { dialogKonfirmasi = false; dialogBerhasil = true },
+            onKanan = { dialogKonfirmasi = false; onAjukan(); dialogBerhasil = true },
             onDismiss = { dialogKonfirmasi = false }
         )
     }

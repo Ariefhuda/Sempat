@@ -170,12 +170,12 @@ private fun BantuanHeader(onBackClick: (() -> Unit)?) {
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = "Bantuan Saya",
+                text = "Bantuan Pangan",
                 style = Heading2,
                 color = Ink,
             )
             Text(
-                text = "Pantau proses pengambilan dan riwayat bantuan panganmu",
+                text = "Lihat pangan bantuan yang sedang dan telah diterima",
                 style = Caption,
                 color = Muted,
             )

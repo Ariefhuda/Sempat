@@ -2,6 +2,7 @@ package com.sempatapps.presentation.penerima
 
 
 import com.sempatapps.R
+import com.sempatapps.core.designsystem.component.BackButton
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -43,7 +44,8 @@ private val daftarKategori = listOf(
 fun DaftarPanganScreen(
     daftar: List<Pangan> = panganContoh,
     onMintaBantuan: () -> Unit = {},
-    onPanganClick: (Pangan) -> Unit = {}
+    onPanganClick: (Pangan) -> Unit = {},
+    onKembali: (() -> Unit)? = null,
 ) {
     var cari by remember { mutableStateOf("") }
     var kategoriTerpilih by remember { mutableStateOf<String?>(null) }
@@ -66,9 +68,15 @@ fun DaftarPanganScreen(
     ) {
         // Judul
         item {
-            Column {
-                Text("Pangan", color = Teal, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
-                Text("Temukan pangan yang tersedia di sekitarmu", fontSize = 12.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (onKembali != null) {
+                    BackButton(onBackClick = onKembali)
+                    Spacer(Modifier.width(12.dp))
+                }
+                Column {
+                    Text("Pangan", color = Teal, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("Temukan pangan yang tersedia di sekitarmu", fontSize = 12.sp)
+                }
             }
         }
 

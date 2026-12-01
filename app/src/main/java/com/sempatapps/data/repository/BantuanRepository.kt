@@ -10,6 +10,9 @@ interface BantuanRepository {
     fun observeDaftarBantuan(): StateFlow<List<BantuanPenerima>>
     fun konfirmasiDiterima(bantuanId: String)
     fun kirimPesan(bantuanId: String, teks: String)
+
+    /** Pengajuan baru dari Detail Pangan → muncul paling atas di tab Bantuan. */
+    fun ajukan(bantuan: BantuanPenerima)
 }
 
 class DummyBantuanRepository : BantuanRepository {
@@ -136,6 +139,10 @@ class DummyBantuanRepository : BantuanRepository {
                 }
             }
         }
+    }
+
+    override fun ajukan(bantuan: BantuanPenerima) {
+        daftarBantuan.update { daftar -> listOf(bantuan) + daftar.filterNot { it.id == bantuan.id } }
     }
 
     override fun kirimPesan(bantuanId: String, teks: String) {

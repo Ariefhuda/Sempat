@@ -47,5 +47,9 @@ class BantuanViewModel(
     fun kirimPesan(bantuanId: String, teks: String) {
         repository.kirimPesan(bantuanId, teks)
     }
+
+    fun ajukan(bantuan: com.sempatapps.domain.model.BantuanPenerima) {
+        repository.ajukan(bantuan)
+    }
 }
 

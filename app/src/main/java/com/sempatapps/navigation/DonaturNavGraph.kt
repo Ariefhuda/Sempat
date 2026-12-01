@@ -26,6 +26,7 @@ import com.sempatapps.core.designsystem.component.SempatBottomBar
 import com.sempatapps.domain.model.Donation
 import com.sempatapps.domain.model.HomeRole
 import com.sempatapps.presentation.akun.AkunViewModel
+import com.sempatapps.presentation.akun.formatNoHp
 import com.sempatapps.presentation.donation.DetailDonasiDonaturScreen
 import com.sempatapps.presentation.donation.DonasiDonaturItem
 import com.sempatapps.presentation.donation.DonationFlowScreen
@@ -81,12 +82,15 @@ fun DonaturApp(
     val repository = homeViewModel.repository
     val data by repository.observe(HomeRole.DONOR).collectAsStateWithLifecycle()
     val nama by akunViewModel.nama.collectAsStateWithLifecycle()
+    val profil by akunViewModel.profil.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { homeViewModel.refresh(HomeRole.DONOR) }
 
     // Donasi milik donatur di layar Pangan Saya. Belum dari server: data contoh
     // ditambah donasi yang baru dibuat lewat alur Donasi.
     val daftarDonasi = remember { mutableStateListOf(*sampleDonasiDonaturList.toTypedArray()) }
     var alamatUsaha by rememberSaveable { mutableStateOf("Jalan Jamin Ginting Medan, Sumatera Utara") }
+    // Alamat usaha awal = alamat yang dipilih waktu daftar.
+    LaunchedEffect(profil) { profil?.lokasi?.alamat?.takeIf { it.isNotBlank() }?.let { alamatUsaha = it } }
     var donasiDibuka by remember { mutableStateOf<Donation?>(null) }
 
     fun ubahDonasi(id: String, ubah: (DonasiDonaturItem) -> DonasiDonaturItem) {
@@ -135,6 +139,8 @@ fun DonaturApp(
             composable<ProfilDonaturRoute> {
                 ProfilDonaturScreen(
                     namaPengguna = nama.ifBlank { "Nama Pengguna" },
+                    kotaLabel = profil?.kabupatenKota?.takeIf { it.isNotBlank() } ?: "Medan, Sumatera Utara",
+                    nomorHp = profil?.noHp?.let(::formatNoHp) ?: "Nomor Handphone",
                     alamatUsaha = alamatUsaha,
                     onBukaPilihAlamat = { navController.navigate(PilihAlamatDonaturRoute) },
                     onKeluarAkun = { akunViewModel.keluar(onKeluar) },

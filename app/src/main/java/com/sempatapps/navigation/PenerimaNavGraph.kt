@@ -56,7 +56,10 @@ import com.sempatapps.R
 import com.sempatapps.core.designsystem.component.ItemNavbar
 import com.sempatapps.core.designsystem.component.SempatBottomBar
 import com.sempatapps.presentation.akun.AkunViewModel
+import com.sempatapps.presentation.akun.formatNoHp
+import com.sempatapps.presentation.bantuan.BantuanChatScreen
 import com.sempatapps.presentation.bantuan.BantuanDetailScreen
+import com.sempatapps.presentation.donation.TeleponPenerimaScreen
 import com.sempatapps.presentation.bantuan.BantuanListScreen
 import com.sempatapps.presentation.bantuan.BantuanViewModel
 import com.sempatapps.presentation.penerima.AbuTeks
@@ -77,18 +80,23 @@ import com.sempatapps.presentation.penerima.TealMuda
 import com.sempatapps.presentation.penerima.TombolTanyaYuk
 import com.sempatapps.presentation.penerima.lokasiContoh
 import com.sempatapps.presentation.penerima.panganContoh
+import com.sempatapps.presentation.penerima.Pangan
+import com.sempatapps.presentation.penerima.teksSisaWaktu
+import com.sempatapps.domain.model.BantuanPenerima
+import com.sempatapps.domain.model.StatusBantuan
 import com.sempatapps.presentation.penerima.pesanAwalChat
 import com.sempatapps.presentation.penerima.userContoh
 import kotlinx.serialization.Serializable
 
 // ---- Rute layar penerima (bagian 4: cari & minta bantuan, bagian 5: bantuan saya) ----
-// Empat tab di bottom bar:
+// Tiga tab di bottom bar (sesuai Figma: Beranda / Bantuan / Profil):
 @Serializable internal object BerandaPenerimaRoute
-@Serializable internal object PanganPenerimaRoute
 @Serializable internal object BantuanPenerimaRoute
 @Serializable internal object ProfilPenerimaRoute
 
 // Layar di atas tab (bottom bar disembunyikan):
+/** Semua pangan, dibuka dari "Lihat Semua" di beranda. */
+@Serializable internal object PanganPenerimaRoute
 /** Pangan contoh belum punya id, jadi dicari lewat namanya. Nanti diganti id donasi dari API. */
 @Serializable internal data class DetailPanganRoute(val nama: String)
 @Serializable internal object AjukanBantuanRoute
@@ -97,9 +105,11 @@ import kotlinx.serialization.Serializable
 @Serializable internal object PilihAlamatPenerimaRoute
 @Serializable internal object ChatbotRoute
 @Serializable internal data class DetailBantuanRoute(val id: String)
+@Serializable internal data class ChatBantuanRoute(val id: String)
+@Serializable internal data class TeleponDonaturRoute(val id: String)
 
 /**
- * Semua layar penerima, dengan bottom bar Beranda / Pangan / Bantuan / Profil.
+ * Semua layar penerima, dengan bottom bar Beranda / Bantuan / Profil.
  * Dipanggil dari [AppNavGraph] waktu yang masuk adalah penerima.
  *
  * @param onKeluar dipanggil setelah sesi dihapus (tombol Keluar di Profil).
@@ -118,6 +128,15 @@ fun PenerimaApp(
     val daftarLokasi = remember { mutableStateListOf(*lokasiContoh.toTypedArray()) }
     var lokasiTerpilih by rememberSaveable { mutableIntStateOf(0) }
     val alamatTerpilih = daftarLokasi.getOrNull(lokasiTerpilih)?.alamat ?: userContoh.alamat
+    val profil by viewModel.profil.collectAsStateWithLifecycle()
+    // Alamat waktu daftar jadi lokasi pertama (terpilih), di atas lokasi contoh.
+    LaunchedEffect(profil) {
+        val alamat = profil?.lokasi?.alamat?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+        if (daftarLokasi.none { it.alamat == alamat }) {
+            daftarLokasi.add(0, Lokasi(nama = "Alamat Utama", alamat = alamat))
+            lokasiTerpilih = 0
+        }
+    }
     val pesanChat = remember { pesanAwalChat() }
 
     val izinNotifikasi = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { boleh ->
@@ -154,6 +173,8 @@ fun PenerimaApp(
                         onNotifikasi = { navController.navigate(NotifikasiPenerimaRoute) },
                         onLokasi = { navController.navigate(PilihLokasiPenerimaRoute) },
                         onPanganClick = { navController.navigate(DetailPanganRoute(it.nama)) },
+                        onMintaBantuan = { navController.navigate(AjukanBantuanRoute) },
+                        onLihatSemua = { navController.navigate(PanganPenerimaRoute) },
                     )
                     TombolTanyaYuk(
                         onClick = { navController.navigate(ChatbotRoute) },
@@ -167,17 +188,30 @@ fun PenerimaApp(
                 DaftarPanganScreen(
                     onMintaBantuan = { navController.navigate(AjukanBantuanRoute) },
                     onPanganClick = { navController.navigate(DetailPanganRoute(it.nama)) },
+                    onKembali = { navController.popBackStack() },
                 )
             }
             composable<BantuanPenerimaRoute> {
-                BantuanListScreen(
-                    viewModel = bantuanViewModel,
-                    onBantuanClick = { navController.navigate(DetailBantuanRoute(it.id)) },
-                )
+                Box(Modifier.fillMaxSize()) {
+                    BantuanListScreen(
+                        viewModel = bantuanViewModel,
+                        onBantuanClick = { navController.navigate(DetailBantuanRoute(it.id)) },
+                    )
+                    TombolTanyaYuk(
+                        onClick = { navController.navigate(ChatbotRoute) },
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(16.dp),
+                    )
+                }
             }
             composable<ProfilPenerimaRoute> {
                 ProfilScreen(
-                    user = userContoh.copy(nama = nama.ifBlank { userContoh.nama }),
+                    user = userContoh.copy(
+                        nama = nama.ifBlank { userContoh.nama },
+                        noHp = profil?.noHp?.let(::formatNoHp) ?: userContoh.noHp,
+                        kota = profil?.kabupatenKota?.takeIf { it.isNotBlank() } ?: userContoh.kota,
+                    ),
                     alamatUtama = alamatTerpilih,
                     onUbahAlamat = { navController.navigate(PilihLokasiPenerimaRoute) },
                     onKeluar = { viewModel.keluar(onKeluar) },
@@ -195,6 +229,7 @@ fun PenerimaApp(
                         pangan = pangan,
                         onKembali = { navController.popBackStack() },
                         onLihatStatus = { navController.lihatStatus() },
+                        onAjukan = { bantuanViewModel.ajukan(pangan.keBantuan()) },
                     )
                 }
             }
@@ -243,6 +278,26 @@ fun PenerimaApp(
                     bantuanId = e.toRoute<DetailBantuanRoute>().id,
                     viewModel = bantuanViewModel,
                     onBackClick = { navController.popBackStack() },
+                    onChatClick = { navController.navigate(ChatBantuanRoute(it.id)) },
+                    onCallClick = { navController.navigate(TeleponDonaturRoute(it.id)) },
+                )
+            }
+            composable<ChatBantuanRoute> { e ->
+                val id = e.toRoute<ChatBantuanRoute>().id
+                BantuanChatScreen(
+                    bantuanId = id,
+                    viewModel = bantuanViewModel,
+                    onBackClick = { navController.popBackStack() },
+                    onTelpClick = { navController.navigate(TeleponDonaturRoute(id)) },
+                )
+            }
+            composable<TeleponDonaturRoute> { e ->
+                val id = e.toRoute<TeleponDonaturRoute>().id
+                val bantuan by bantuanViewModel.uiState.collectAsStateWithLifecycle()
+                TeleponPenerimaScreen(
+                    namaPenerima = bantuan.semuaBantuan.firstOrNull { it.id == id }?.namaDonatur ?: "Donatur",
+                    labelPeran = "Pemberi Bantuan",
+                    onEndCallClick = { navController.popBackStack() },
                 )
             }
         }
@@ -251,10 +306,31 @@ fun PenerimaApp(
 
 private enum class Tab(val ikon: Int, val label: String, val rute: Any) {
     BERANDA(R.drawable.ic_home, "Beranda", BerandaPenerimaRoute),
-    PANGAN(R.drawable.ic_food, "Pangan", PanganPenerimaRoute),
     BANTUAN(R.drawable.ic_order, "Bantuan", BantuanPenerimaRoute),
     PROFIL(R.drawable.ic_profile, "Profil", ProfilPenerimaRoute),
 }
+
+/** Pangan yang diajukan → kartu di tab Bantuan (data contoh sampai tersambung ke server). */
+private fun Pangan.keBantuan() = BantuanPenerima(
+    id = "ajuan_$nama",
+    namaPangan = nama,
+    kategori = kategori,
+    jumlah = "$beratGram g",
+    namaDonatur = donatur,
+    alamatPengambilan = alamatPengambilan,
+    jarak = "${jarakKm.toString().replace('.', ',')} km",
+    batasPengambilan = teksSisaWaktu(sisaMenit),
+    tanggalPengajuan = "Hari ini",
+    catatanDonatur = "Menunggu persetujuan donatur.",
+    imageName = when (kategori) {
+        "Kebutuhan Pokok" -> "kategori_kebutuhan_pokok"
+        "Sayur & Buah" -> "kategori_sayur_buah"
+        "Makanan Siap Saji" -> "kategori_makanan_siap_saji"
+        "Roti & Kue" -> "kategori_roti_kue"
+        else -> "kategori_lainnya"
+    },
+    status = StatusBantuan.DISIAPKAN,
+)
 
 /** Status pengajuan dilihat di tab Bantuan. */
 private fun NavHostController.lihatStatus() = bukaTab(BantuanPenerimaRoute)
