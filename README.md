@@ -8,7 +8,7 @@ Sempat adalah aplikasi Android untuk menyalurkan makanan berlebih kepada orang y
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.0%2B-7F52FF)
 ![UI](https://img.shields.io/badge/UI-Jetpack%20Compose-4285F4)
 
-Status: tahap rancangan. Repo ini baru berisi konsep dan rencana pengembangan. Kode aplikasinya menyusul.
+Aplikasi Android dan server-nya sudah jalan dari ujung ke ujung: daftar, berbagi, meminta, menyetujui, chat, sampai pangan diambil.
 
 ## Latar belakang
 
@@ -18,90 +18,74 @@ Masalahnya jarang soal niat. Orang yang mau berbagi tidak tahu harus memberi ke 
 
 ## Cara kerja
 
-### Mendaftar dengan KTP
+### Mendaftar
 
-Pengguna baru memotret KTP. Aplikasi membaca data di kartu itu dan mengisi formulir pendaftaran. Pengguna tinggal memeriksa hasilnya dan memperbaiki kalau ada yang salah baca. Yang diketik sendiri hanya nomor HP dan lokasi. Setelah itu pengguna masuk dengan nomor HP dan kode OTP, tanpa kata sandi.
+Cukup nama, nomor HP, dan lokasi. KTP tidak wajib; memotretnya hanya mempercepat pengisian. Kartunya dibaca di HP dan fotonya tidak dikirim ke mana pun. Lokasi bisa diisi dari posisi HP sekarang, dari alamat KTP, atau dipilih sendiri di peta. Nomor HP diperiksa dengan kode OTP lewat WhatsApp.
 
-Verifikasi ini ada supaya donatur dan penerima sama-sama orang sungguhan, dan satu orang tidak mendaftar berkali-kali.
+### Membagikan pangan
 
-### Membagikan makanan
+1. Donatur mengisi nama, jenis, dan banyaknya. Foto boleh dilewati.
+2. Donatur memilih batas waktu dan tempat ambil, lalu mencentang tiga syarat kelayakan.
+3. Donatur menentukan jarak tawarannya (1 sampai 10 km) dan membagikannya.
 
-1. Donatur memotret makanan yang mau dibagikan.
-2. Aplikasi mengenali jenis makanannya dan mengisi nama serta kategori di formulir donasi.
-3. Donatur melengkapi jumlah porsi, batas waktu pengambilan, dan lokasi, lalu mengirimnya.
+Kalau ada foto, donatur bisa meminta saran AI tentang kondisi pangannya. AI hanya memberi saran. Keputusan layak atau tidak tetap di tangan donatur, dan tombol bagikan tidak pernah bergantung pada jawaban AI.
 
-### Menerima makanan
+### Menerima pangan
 
-Penerima melihat daftar donasi yang masih tersedia, memilih yang lokasinya terjangkau, lalu mengajukan pengambilan. Makanan diambil langsung di lokasi donatur sebelum batas waktunya habis.
+1. Penerima melihat pangan terdekat di daftar atau peta, lalu memintanya.
+2. Donatur menyetujui atau menolak. Alamat lengkap dan nomor HP baru terlihat setelah disetujui.
+3. Keduanya janjian lewat chat, lalu penerima menekan "Sudah kuambil" setelah pangannya diterima.
 
-## AI berjalan di HP
+Penerima juga bisa menulis kebutuhannya, supaya donatur di sekitar bisa melihat siapa yang butuh apa.
 
-Pembacaan KTP dan pengenalan makanan dijalankan di HP pengguna. Fotonya tidak dikirim ke server untuk diproses.
+### Peta sekitar
 
-Ada dua alasan. Pertama, foto KTP adalah data pribadi, jadi lebih aman kalau tidak meninggalkan perangkat. Kedua, fitur ini tetap bisa dipakai saat sinyal buruk, dan itu sering terjadi justru di tempat orang paling membutuhkan aplikasi ini.
-
-Rencana teknisnya:
-
-| Fitur | Pendekatan |
-| --- | --- |
-| Baca KTP | Pengenalan teks ML Kit yang berjalan di perangkat, lalu pemilahan kolom KTP |
-| Kenali makanan | Model klasifikasi gambar TensorFlow Lite |
-
-Hasil AI selalu bisa diubah pengguna sebelum disimpan. Model bisa salah, terutama pada foto yang gelap atau buram.
+Petanya 3D dan mengikuti posisi HP. Orang di sekitar tampil dengan foto profilnya, di letak yang sengaja digeser sedikit demi keamanan.
 
 ## Tech stack
 
 | Bagian | Teknologi |
 | --- | --- |
-| Bahasa | Kotlin 2.0+ |
+| Bahasa | Kotlin |
 | UI | Jetpack Compose, Material 3 |
-| Arsitektur | MVVM |
-| Kamera | CameraX |
-| AI di perangkat | ML Kit Text Recognition, TensorFlow Lite |
-| Penyimpanan lokal | Room, DataStore |
-| Backend | Belum diputuskan |
+| Arsitektur | MVVM, Hilt, Ktor client |
+| Peta | MapLibre, data OpenStreetMap lewat OpenFreeMap (gratis, tanpa kunci) |
+| Baca KTP | CameraX, ML Kit Text Recognition di perangkat |
+| Push | Firebase Cloud Messaging |
+| Server | Ktor, Exposed, MySQL 8.4 ([server/README.md](server/README.md)) |
+| Saran AI | Gemini, dipanggil dari server supaya kuncinya tidak ada di APK |
 
 ## Struktur project
-
-Folder sudah dibuat (masih kosong, diisi per fitur):
 
 ```
 app/src/main/java/com/sempatapps/
 ├── core/
-│   ├── designsystem/  Tema (warna, font dari Figma) dan komponen UI bersama
-│   ├── navigation/    NavHost dan daftar route
-│   └── di/            Modul Hilt
-├── data/
-│   ├── local/         Room, DataStore
-│   ├── remote/        API (backend belum diputuskan)
-│   └── repository/    Implementasi repository
-├── domain/
-│   ├── model/         Model data
-│   └── usecase/       Logika bisnis
-├── ai/
-│   ├── ktp/           Pembaca KTP (ML Kit)
-│   └── food/          Pengenal makanan (TFLite)
-└── presentation/      Satu folder per fitur: XxxScreen.kt, XxxViewModel.kt, XxxUiState.kt
-    ├── auth/          Pendaftaran dengan KTP dan masuk
-    ├── home/          Daftar donasi yang tersedia
-    ├── donation/      Buat donasi, ajukan pengambilan, status
-    ├── camera/        Kamera dan pratinjau hasil AI
-    └── profile/       Akun dan riwayat
+│   ├── designsystem/  Warna, huruf, dan komponen UI bersama (Kartu, Peta3D, tombol)
+│   ├── di/            Modul Hilt
+│   └── util/          Foto, izin, telepon, petunjuk jalan
+├── data/              Sesi, lokasi dan geocoding, API, repository
+├── domain/model/      Model data dan cara menulis waktu, jarak, berat
+├── ai/ktp/            Pembaca KTP (ML Kit)
+├── navigation/        AppNavGraph (sebelum masuk), UtamaNavGraph (setelah masuk)
+├── push/              Penerima push notification
+└── presentation/
+    ├── onboarding/, auth/  Pembuka, daftar, masuk
+    ├── akun/          Data akun bersama
+    ├── donatur/       Beranda, bagikan pangan, daftar pangan
+    ├── penerima/      Beranda, cari pangan, bantuan, kebutuhan
+    └── umum/          Sekitar, chat, pengambilan, notifikasi, profil, pertanyaan umum
+server/                Server API
 ```
+
+## Menjalankan
+
+1. Buka project di Android Studio.
+2. Isi alamat server di `local.properties` (tidak ikut di-commit): `sempat.apiUrl=https://alamat-server/`. Tanpa ini app memakai `http://10.0.2.2:8080/`, yaitu server di laptop yang dibuka dari emulator.
+3. Supaya push jalan, taruh `google-services.json` dari Firebase di folder `app/`. Tanpa berkas itu app tetap bisa di-build, hanya push-nya mati.
 
 Semua versi library ada di `gradle/libs.versions.toml`. Tambah library baru di sana, lalu panggil lewat `libs.xxx` di `app/build.gradle.kts`.
 
 Build butuh JDK 17 ke atas. Kalau build dari terminal, pakai JDK bawaan Android Studio, misalnya `export JAVA_HOME=/opt/android-studio/jbr`.
-
-## Rencana pengembangan
-
-- [x] Konsep dan rancangan antarmuka
-- [ ] Kerangka project Android (Gradle, Compose)
-- [ ] Pendaftaran dengan foto KTP
-- [ ] Kamera dan pengenalan makanan
-- [ ] Daftar donasi dan halaman detail
-- [ ] Pengajuan pengambilan dan serah terima
-- [ ] Donasi terdekat berdasarkan lokasi
 
 ## Tim
 

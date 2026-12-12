@@ -40,13 +40,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import com.sempatapps.core.designsystem.Figtree
-import com.sempatapps.core.designsystem.Heading
+import com.sempatapps.core.designsystem.BahayaTua
+import com.sempatapps.core.designsystem.Body
+import com.sempatapps.core.designsystem.Title
 import com.sempatapps.core.designsystem.Ink
 import com.sempatapps.core.designsystem.Primary
 import com.sempatapps.core.designsystem.Teal
@@ -123,19 +122,16 @@ fun AvatarProfil(
                     .padding(bottom = 16.dp),
             ) {
                 Text(
-                    "Foto Profil",
-                    fontFamily = Figtree,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp,
-                    color = Heading,
+                    "Foto profil",
+                    style = Title,
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
                 )
-                PilihanFoto(Icons.Default.PhotoLibrary, "Pilih dari Galeri") {
+                PilihanFoto(Icons.Default.PhotoLibrary, "Pilih dari galeri") {
                     tampilPilihan = false
                     pilihFoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 }
                 if (foto != null) {
-                    PilihanFoto(Icons.Default.DeleteOutline, "Hapus Foto", warna = Color(0xFFD64527)) {
+                    PilihanFoto(Icons.Default.DeleteOutline, "Hapus foto", warna = BahayaTua) {
                         tampilPilihan = false
                         onHapusFoto()
                     }
@@ -151,12 +147,12 @@ private fun PilihanFoto(ikon: ImageVector, teks: String, warna: Color = Ink, onC
         Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 24.dp, vertical = 14.dp),
+            .padding(horizontal = 24.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(ikon, contentDescription = null, tint = warna, modifier = Modifier.size(22.dp))
+        Icon(ikon, contentDescription = null, tint = warna, modifier = Modifier.size(24.dp))
         Spacer(Modifier.width(16.dp))
-        Text(teks, fontFamily = Figtree, fontSize = 15.sp, color = warna)
+        Text(teks, style = Body, color = warna)
     }
     Spacer(Modifier.height(2.dp))
 }

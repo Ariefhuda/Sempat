@@ -49,17 +49,17 @@ val onboardingPages = listOf(
     OnboardingPage(
         imageRes = R.drawable.icon_splash1,
         title = "Setiap Pangan\nPunya Kesempatan",
-        description = "Jangan biarkan pangan layak konsumsi berakhir menjadi limbah",
+        description = "Pangan berlebih yang masih layak bisa sampai ke yang butuh",
     ),
     OnboardingPage(
         imageRes = R.drawable.icon_splash2,
-        title = "Foto Kenali\nSalurkan",
-        description = "Cukup foto pangan, SEMPAT membantu menentukan pilihan terbaik",
+        title = "Foto, Isi,\nBagikan",
+        description = "Penerima di dekatmu meminta, kamu yang menyetujui",
     ),
     OnboardingPage(
         imageRes = R.drawable.icon_splash3,
         title = "Pangan Tepat\nManfaat Hebat",
-        description = "Temukan penerima yang tepat di sekitar Anda",
+        description = "Lihat siapa yang berbagi dan butuh pangan di sekitarmu",
     ),
 )
 

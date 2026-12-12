@@ -1,5 +1,6 @@
 package com.sempatapps.presentation.auth.register
 
+import com.sempatapps.domain.model.formatNoHp
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -40,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -50,6 +52,7 @@ import com.sempatapps.R
 import com.sempatapps.core.designsystem.Body
 import com.sempatapps.core.designsystem.BodyBold
 import com.sempatapps.core.designsystem.Canvas
+import com.sempatapps.core.designsystem.Caption
 import com.sempatapps.core.designsystem.ErrorText
 import com.sempatapps.core.designsystem.Heading2
 import com.sempatapps.core.designsystem.Heading3
@@ -105,10 +108,10 @@ fun HasilKtpScreen(
     if (dialogKonfirmasi) {
         SempatDialog(
             illustrationRes = R.drawable.ilustrasi_konfirmasi_data,
-            title = "Data Sudah Benar?",
-            message = "Pastikan data yang kamu masukkan sudah sesuai sebelum melanjutkan",
-            secondaryText = "Periksa Lagi",
-            primaryText = "Ya, Sudah Benar",
+            title = "Data sudah benar?",
+            message = "Kode verifikasi akan dikirim lewat WhatsApp ke ${formatNoHp(state.data.noHp)}.",
+            secondaryText = "Periksa lagi",
+            primaryText = "Ya, benar",
             onPrimary = {
                 dialogKonfirmasi = false
                 onLanjut()
@@ -155,8 +158,8 @@ private fun HasilKtpContent(
             Spacer(Modifier.height(6.dp))
             BackButton(onBackClick = onBackClick)
             Spacer(Modifier.height(8.dp))
-            Text("Hasil Baca KTP", style = Heading2, color = PrimaryDark)
-            Text("Periksa datanya. Perbaiki kalau ada yang salah baca.", style = Body)
+            Text(if (isiManual) "Data diri" else "Hasil baca KTP", style = Heading2, color = PrimaryDark)
+            Text(if (isiManual) "Cukup nama dan nomor HP yang aktif." else "Periksa datanya. Tekan yang salah untuk memperbaiki.", style = Body)
 
             Spacer(Modifier.height(16.dp))
             Text("Nomor HP", style = BodyBold, color = Color.Black)
@@ -171,27 +174,38 @@ private fun HasilKtpContent(
             )
             Text(
                 text = if (noHpSalah) "Nomor HP belum benar, contoh: 812 3456 7890" else "Dipakai untuk masuk ke aplikasi",
-                style = Body.copy(fontSize = 12.sp, lineHeight = 18.sp),
+                style = Caption,
                 color = if (noHpSalah) ErrorText else HelperText,
             )
 
             Spacer(Modifier.height(12.dp))
-            Text("Data KTP", style = Heading3, color = Color.Black)
-            Spacer(Modifier.height(12.dp))
-            KartuDataKtp(ktp = ktp, isiManual = isiManual, kolomSalah = kolomSalah, onKtpChange = onKtpChange)
-            Spacer(Modifier.height(17.dp))
-            KartuCatatan()
+            if (isiManual) {
+                Text("Nama lengkap", style = BodyBold, color = Color.Black)
+                Spacer(Modifier.height(4.dp))
+                SempatTextField(
+                    value = ktp.nama,
+                    onValueChange = { onKtpChange(KtpField.NAMA, it) },
+                    placeholder = "Nama atau nama usahamu",
+                    isError = KtpField.NAMA in kolomSalah,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                )
+                Text(
+                    text = if (KtpField.NAMA in kolomSalah) "Isi namamu dulu" else "Nama ini dilihat orang lain di SemPat",
+                    style = Caption,
+                    color = if (KtpField.NAMA in kolomSalah) ErrorText else HelperText,
+                )
+            } else {
+                Text("Data KTP", style = Heading3, color = Color.Black)
+                Spacer(Modifier.height(12.dp))
+                KartuDataKtp(ktp = ktp, isiManual = false, kolomSalah = kolomSalah, onKtpChange = onKtpChange)
+                Spacer(Modifier.height(17.dp))
+                KartuCatatan()
+            }
             Spacer(Modifier.height(24.dp))
         }
 
         BottomActionPanel {
-            PrimaryButton(text = "Data Sudah Benar", onClick = onDataBenar)
-            Text(
-                "Data ini masih bisa kamu ubah nanti di Profil.",
-                style = Body.copy(fontSize = 12.sp, lineHeight = 18.sp),
-                color = Color.Black,
-                textAlign = TextAlign.Center,
-            )
+            PrimaryButton(text = if (isiManual) "Lanjut" else "Data sudah benar", onClick = onDataBenar)
         }
     }
 }
@@ -249,7 +263,7 @@ private fun KartuDataKtp(
                     .background(SecondaryDark),
             ) {
                 Image(painterResource(R.drawable.ic_like), contentDescription = null, modifier = Modifier.size(24.dp))
-                Text("DATA TERBACA", style = BodyBold.copy(fontSize = 14.sp), color = PaleTeal, textAlign = TextAlign.Center, modifier = Modifier.width(144.dp))
+                Text("DATA TERBACA", style = BodyBold, color = PaleTeal, textAlign = TextAlign.Center, modifier = Modifier.width(144.dp))
             }
         }
     }
@@ -310,7 +324,7 @@ private fun BarisStatus(status: StatusBaca) {
                 .clip(RoundedCornerShape(6.dp))
                 .background(status.latar),
         ) {
-            Text(status.teks, style = BodyBold.copy(fontSize = 14.sp), color = status.warna)
+            Text(status.teks, style = BodyBold, color = status.warna)
         }
     }
 }
@@ -328,8 +342,8 @@ private fun GambarKtp(kota: String, modifier: Modifier = Modifier) {
             .border(1.dp, Primary, RoundedCornerShape(12.dp)),
     ) {
         Column(Modifier.padding(start = 20.dp, top = 16.dp)) {
-            Text("KARTU TANDA PENDUDUK", style = BodyBold.copy(fontSize = 12.sp, lineHeight = 15.sp), color = Color(0xFF336185))
-            Text(kota.ifBlank { "-" }, style = Body.copy(fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium), color = Color(0xFF436C8B))
+            Text("KARTU TANDA PENDUDUK", style = BodyBold, color = Color(0xFF336185))
+            Text(kota.ifBlank { "-" }, style = Caption, color = Color(0xFF436C8B))
             Spacer(Modifier.height(16.dp))
             listOf(150, 120, 165, 100, 140, 90).forEach { lebar ->
                 Box(Modifier.padding(bottom = 13.dp).size(width = lebar.dp, height = 7.dp).clip(RoundedCornerShape(3.5.dp)).background(garis))

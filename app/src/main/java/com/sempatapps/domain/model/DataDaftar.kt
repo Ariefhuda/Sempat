@@ -5,6 +5,7 @@ data class TitikLokasi(
     val longitude: Double,
     /** Alamat hasil reverse-geocode titik di peta. Bisa kosong kalau tidak ketemu. */
     val alamat: String,
+    val kota: String = "",
 )
 
 /** Semua isian form daftar yang dikumpulkan dari langkah ke langkah. */

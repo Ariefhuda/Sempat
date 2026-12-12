@@ -1,68 +1,64 @@
 package com.sempatapps.core.designsystem.component
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.sempatapps.core.designsystem.BodyBold
+import com.sempatapps.core.designsystem.BahayaTua
 import com.sempatapps.core.designsystem.DisabledContent
 import com.sempatapps.core.designsystem.DisabledSurface
-import com.sempatapps.core.designsystem.PaleTeal
 import com.sempatapps.core.designsystem.Primary
 import com.sempatapps.core.designsystem.PrimaryDark
-import com.sempatapps.core.designsystem.ShadowSoft
+import com.sempatapps.core.designsystem.Title
 
-private val ButtonShape = RoundedCornerShape(24.dp)
+private val ButtonShape = RoundedCornerShape(28.dp)
 
-/** Tombol utama: hijau solid. Contoh: "Masuk", "Lanjutkan". */
+/** Tombol utama: hijau solid, satu per layar. Contoh: "Masuk", "Lanjut". */
 @Composable
 fun PrimaryButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-) {
-    SempatButton(
-        text = text,
-        onClick = onClick,
-        modifier = modifier,
-        enabled = enabled,
-        containerColor = Primary,
-        contentColor = Color.White,
-    )
-}
+    ikon: ImageVector? = null,
+) = SempatButton(text, onClick, modifier, enabled, Primary, Color.White, ikon)
 
-/** Tombol sekunder: latar pucat dengan garis tepi. Contoh: "Daftar/Buat Akun". */
+/** Tombol kedua: putih dengan garis tepi. Contoh: "Daftar/Buat Akun", "Chat". */
 @Composable
 fun SecondaryButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-) {
-    SempatButton(
-        text = text,
-        onClick = onClick,
-        modifier = modifier,
-        enabled = enabled,
-        containerColor = PaleTeal,
-        contentColor = PrimaryDark,
-        border = BorderStroke(1.dp, PrimaryDark),
-    )
-}
+    ikon: ImageVector? = null,
+) = SempatButton(text, onClick, modifier, enabled, Color.White, PrimaryDark, ikon, BorderStroke(1.5.dp, Primary))
+
+/** Tombol untuk membatalkan atau keluar: tulisan merah tanpa kotak, supaya tidak tertekan tanpa sengaja. */
+@Composable
+fun TombolBahaya(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) = SempatButton(text, onClick, modifier, enabled, Color.Transparent, BahayaTua, null)
 
 @Composable
 private fun SempatButton(
@@ -72,6 +68,7 @@ private fun SempatButton(
     enabled: Boolean,
     containerColor: Color,
     contentColor: Color,
+    ikon: ImageVector?,
     border: BorderStroke? = null,
 ) {
     Button(
@@ -79,35 +76,32 @@ private fun SempatButton(
         enabled = enabled,
         modifier = modifier
             .fillMaxWidth()
-            .height(54.dp)
-            .shadow(
-                elevation = 4.dp,
-                shape = ButtonShape,
-                spotColor = ShadowSoft,
-                ambientColor = ShadowSoft,
-            ),
+            .heightIn(min = 56.dp),
         shape = ButtonShape,
-        border = border,
+        border = border.takeIf { enabled },
         colors = ButtonDefaults.buttonColors(
             containerColor = containerColor,
             contentColor = contentColor,
             disabledContainerColor = DisabledSurface,
             disabledContentColor = DisabledContent,
         ),
-        contentPadding = PaddingValues(10.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
     ) {
-        Text(text = text, style = BodyBold.copy(color = Color.Unspecified))
+        if (ikon != null) {
+            Icon(ikon, contentDescription = null, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(text = text, style = Title.copy(color = Color.Unspecified), textAlign = TextAlign.Center)
     }
 }
 
 @Preview(showBackground = true)
 @Composable
 private fun ButtonsPreview() {
-    Column(Modifier.padding(20.dp)) {
+    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         PrimaryButton(text = "Masuk", onClick = {})
-        Spacer(Modifier.height(11.dp))
         SecondaryButton(text = "Daftar/Buat Akun", onClick = {})
-        Spacer(Modifier.height(11.dp))
-        PrimaryButton(text = "Lanjutkan", onClick = {}, enabled = false)
+        PrimaryButton(text = "Lanjut", onClick = {}, enabled = false)
+        TombolBahaya(text = "Keluar dari akun", onClick = {})
     }
 }

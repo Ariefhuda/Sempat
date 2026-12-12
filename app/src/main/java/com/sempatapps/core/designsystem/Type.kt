@@ -18,12 +18,12 @@ val Figtree = FontFamily(
 
 // Nama style mengikuti Figma. Warna default bisa ditimpa: Text(style = Heading1, color = Primary)
 
-/** Figma "Heading 1": Sora ExtraBold 32. */
+/** Figma "Heading 1": Sora ExtraBold 28. */
 val Heading1 = TextStyle(
     fontFamily = Sora,
     fontWeight = FontWeight.ExtraBold,
-    fontSize = 32.sp,
-    lineHeight = 48.sp,
+    fontSize = 28.sp,
+    lineHeight = 36.sp,
     color = Ink,
 )
 
@@ -32,7 +32,7 @@ val Heading2 = TextStyle(
     fontFamily = Sora,
     fontWeight = FontWeight.ExtraBold,
     fontSize = 24.sp,
-    lineHeight = 36.sp,
+    lineHeight = 32.sp,
     color = Heading,
 )
 
@@ -45,12 +45,13 @@ val BodyBold = TextStyle(
     color = Muted,
 )
 
-/** Figtree Regular 12: teks kecil seperti deskripsi di kartu peran. */
+/** Figtree Regular 15: teks paling kecil di app. Jangan pakai ukuran di bawah ini. */
 val Caption = TextStyle(
     fontFamily = Figtree,
     fontWeight = FontWeight.Normal,
-    fontSize = 12.sp,
-    lineHeight = 18.sp,
+    fontSize = 15.sp,
+    lineHeight = 22.sp,
+    color = Muted,
 )
 
 /** Figma "Heading 3": Figtree Bold 20. */
@@ -58,7 +59,7 @@ val Heading3 = TextStyle(
     fontFamily = Figtree,
     fontWeight = FontWeight.Bold,
     fontSize = 20.sp,
-    lineHeight = 30.sp,
+    lineHeight = 28.sp,
     color = Ink,
 )
 
@@ -67,15 +68,15 @@ val Title = TextStyle(
     fontFamily = Figtree,
     fontWeight = FontWeight.Bold,
     fontSize = 18.sp,
-    lineHeight = 27.sp,
+    lineHeight = 26.sp,
     color = Ink,
 )
 
-/** Figma "Body text": Figtree Regular 14. */
+/** Teks isi: Figtree Regular 16. */
 val Body = TextStyle(
     fontFamily = Figtree,
     fontWeight = FontWeight.Normal,
-    fontSize = 14.sp,
-    lineHeight = 21.sp,
+    fontSize = 16.sp,
+    lineHeight = 24.sp,
     color = Ink,
 )

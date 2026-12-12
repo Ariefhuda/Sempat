@@ -20,3 +20,8 @@ local.properties
 # Lain-lain
 *.zip
 .DS_Store
+
+# Konfigurasi Firebase (unduh sendiri dari Firebase Console, lihat README)
+google-services.json
+*service-account*.json
+*firebase-adminsdk*.json

@@ -10,10 +10,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -44,7 +44,7 @@ import com.sempatapps.core.designsystem.SurfaceLight
 /**
  * Pop-up standar SEMPAT (Figma: semua frame "Pop up ...", 362 x 337).
  * Ilustrasi di atas, judul, penjelasan, lalu satu atau dua tombol.
- * Kalau [secondaryText] null, cuma tombol utama yang tampil (contoh: "Pendaftaran Berhasil!").
+ * Kalau [secondaryText] null, cuma tombol utama yang tampil (contoh: "Akunmu sudah jadi").
  */
 @Composable
 fun SempatDialog(
@@ -139,15 +139,12 @@ private fun SmallButton(
         border = border,
         colors = ButtonDefaults.buttonColors(containerColor = container, contentColor = content),
         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
-        modifier = modifier,
+        modifier = modifier.heightIn(min = 52.dp),
     ) {
         Text(
             text = text,
-            style = BodyBold.copy(color = Color.Unspecified, fontSize = 14.sp),
+            style = BodyBold.copy(color = Color.Unspecified, lineHeight = 20.sp),
             textAlign = TextAlign.Center,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
         )
     }
 }

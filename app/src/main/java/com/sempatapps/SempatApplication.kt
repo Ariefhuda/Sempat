@@ -1,20 +1,14 @@
 package com.sempatapps
 
 import android.app.Application
+import com.sempatapps.push.Notifikasi
 import dagger.hilt.android.HiltAndroidApp
-import org.osmdroid.config.Configuration
-import java.io.File
 
 @HiltAndroidApp
 class SempatApplication : Application() {
     override fun onCreate() {
         super.onCreate()
-        // osmdroid: server peta OpenStreetMap mewajibkan User-Agent yang jelas,
-        // dan cache peta disimpan di folder app sendiri (tidak perlu izin penyimpanan).
-        Configuration.getInstance().apply {
-            userAgentValue = packageName
-            osmdroidBasePath = File(cacheDir, "osmdroid")
-            osmdroidTileCache = File(cacheDir, "osmdroid/tiles")
-        }
+        // Kanal dibuat sejak awal supaya pengguna bisa mengaturnya di pengaturan HP.
+        Notifikasi.buatKanal(this)
     }
 }

@@ -27,7 +27,7 @@ Kenapa begini:
 | --- | --- | --- |
 | Proxmox LXC (Debian) | "komputer" kecil tempat semua jalan | Proxmox |
 | Docker + Docker Compose | menjalankan 3 container di bawah dengan satu perintah | di dalam LXC |
-| `db` – MySQL 8.4 | database: `users`, `lokasi`, `kode_otp`, `donasi`, `pengajuan`, `notifikasi` | container |
+| `db` – MySQL 8.4 | database: `users`, `lokasi`, `kode_otp`, `donasi`, `pengajuan`, `notifikasi`, `pesan`, `kebutuhan`, `perangkat` | container |
 | `api` – server Ktor (folder ini) | semua endpoint (lihat tabel Endpoint di bawah) | container |
 | `phpmyadmin` | lihat & ubah isi database lewat browser | container |
 | `cloudflared` | membuka `api` dan `phpmyadmin` ke internet lewat Cloudflare Tunnel | container |
@@ -123,6 +123,27 @@ sempat.apiUrl=https://api.domainkamu.com/
 Lalu build ulang app. Tanpa baris ini app memakai `http://10.0.2.2:8080/`
 (= server di laptop sendiri, kalau app dijalankan di emulator).
 
+## Pilihan lain: Railway
+
+Dipakai sementara waktu server kampus tidak bisa diandalkan. Database tetap MySQL.
+
+1. Di railway.com: **New Project → Deploy MySQL**.
+2. **Create → GitHub Repo → Sempat**. Di **Settings → Root Directory** isi `server`.
+3. **Variables → Raw Editor**: tempel variabel seperti di `.env.example`, ditambah:
+
+```
+DB_URL=jdbc:mysql://${{MySQL.RAILWAY_PRIVATE_DOMAIN}}:3306/${{MySQL.MYSQL_DATABASE}}
+DB_USER=${{MySQL.MYSQLUSER}}
+DB_PASSWORD=${{MySQL.MYSQLPASSWORD}}
+PORT=8080
+FOTO_DIR=/data/foto
+RAILWAY_RUN_UID=0
+```
+
+4. Klik kanan service → **Attach volume**, mount path `/data/foto` (tanpa ini foto hilang setiap deploy).
+5. **Settings → Networking → Generate Domain**, port 8080. Cek `https://alamatnya/health`.
+6. Pakai alamat itu sebagai `sempat.apiUrl`.
+
 ## Deploy otomatis (CI/CD)
 
 Setelah server jalan, pasang deploy otomatis supaya setiap merge ke `main` langsung ter-update di CT:
@@ -146,7 +167,17 @@ docker compose exec db sh -c 'mysqldump -u sempat -p"$MYSQL_PASSWORD" --no-table
   `docker compose up -d`. Kalau `FONNTE_TOKEN` kosong, kode cuma muncul di `docker compose logs api`.
 - File `.env` berisi rahasia: jangan di-commit, jangan dibagikan di grup.
 - NIK tidak disimpan utuh: hanya hash (untuk cek duplikat) dan versi tersamar `1271 •••• •••• 0001`.
+- KTP tidak wajib. Akun tanpa KTP menyimpan NIK kosong.
 - Password disimpan sebagai hash bcrypt. Foto KTP tidak pernah dikirim ke server.
+- Kunci Gemini (`GEMINI_API_KEY`) dan akun layanan Firebase (`FIREBASE_SERVICE_ACCOUNT`) hanya ada di server,
+  tidak pernah di APK. Keduanya boleh kosong: saran AI dan push tidak jalan, fitur lain tetap normal.
+- Alamat lengkap dan nomor HP baru terlihat setelah permintaan disetujui. Di peta, letak orang digeser sedikit.
+
+## Data contoh
+
+`DATA_CONTOH=true` mengisi database sekali dengan 14 akun, donasi, permintaan, dan chat contoh di Medan.
+Nomornya `080000000001` sampai `080000000014`, semuanya memakai password `CONTOH_PASSWORD`. Kode OTP ditolak untuk
+akun contoh. Batas ambil donasi contoh diperpanjang otomatis supaya daftarnya tidak kosong.
 
 ## phpMyAdmin
 
@@ -182,11 +213,13 @@ Error selalu berbentuk `{ "pesan": "..." }`; `401` = belum/sesi habis, `403` = p
 | GET | `/health` | – | `ok` |
 | POST | `/auth/otp/kirim` | `{ "noHp" }` | kode dikirim; `409` kalau nomor sudah terdaftar, `429` kalau kirim ulang < 60 detik |
 | POST | `/auth/otp/cek` | `{ "noHp", "kode" }` | `{ "tokenVerifikasi" }` (berlaku 15 menit) |
-| POST | `/auth/daftar` | data KTP + lokasi + password + `tokenVerifikasi` | `{ "token", "user" }`; `409` kalau NIK sudah terdaftar |
+| POST | `/auth/daftar` | nama, lokasi, password, data KTP (boleh kosong) + `tokenVerifikasi` | `{ "token", "user" }`; `409` kalau NIK sudah terdaftar |
 | POST | `/auth/masuk` | `{ "noHp", "password" }` | `{ "token", "user" }`; `401` kalau salah |
 | POST | `/auth/masuk/otp/kirim` | `{ "noHp" }` | kode masuk dikirim ke WhatsApp; `404` kalau nomor belum terdaftar |
 | POST | `/auth/masuk/otp` | `{ "noHp", "kode" }` | `{ "token", "user" }`; `400` kalau kode salah/kedaluwarsa |
 | GET 🔒 | `/me` | – | profil + lokasi |
+| PUT, DELETE 🔒 | `/me/foto` | gambar JPG/PNG/WebP, maks. 3 MB | profil terbaru |
+| PUT, DELETE 🔒 | `/me/perangkat` | `{ "token" }` (token FCM) | `204` |
 | PUT 🔒 | `/me/lokasi` | `{ "latitude", "longitude", "alamat", "patokan" }` | profil terbaru |
 
 **Donasi** (D = hanya donatur, P = hanya penerima)
@@ -213,6 +246,17 @@ Error selalu berbentuk `{ "pesan": "..." }`; `401` = belum/sesi habis, `403` = p
 | POST 🔒 | `/pengajuan/{id}/batal` | P pemilik | `DIBATALKAN`; kalau sudah disetujui, donasi kembali `TERSEDIA` |
 
 `noHpKontak` di pengajuan (nomor pihak lain, untuk chat/telepon) baru terisi setelah `DISETUJUI`.
+
+**Sekitar, kebutuhan, chat, dan AI**
+
+| Method | Path | Siapa | Hasil |
+| --- | --- | --- | --- |
+| GET 🔒 | `/sekitar?lat=&lng=&radiusKm=` | semua | orang di sekitar: donatur melihat penerima yang menulis kebutuhan, penerima melihat donatur yang berbagi |
+| GET, PUT, DELETE 🔒 | `/me/kebutuhan` | P | kebutuhan yang tampil ke donatur |
+| GET 🔒 | `/chat` | semua | daftar percakapan (satu per pengajuan yang sudah disetujui) |
+| GET, POST 🔒 | `/chat/{id pengajuan}` | pihak terkait | isi percakapan / kirim `{ "isi" }` |
+| POST 🔒 | `/foto` | semua | simpan foto pangan, hasilnya `{ "url" }` |
+| POST 🔒 | `/ai/cek-pangan` | D | saran kondisi pangan dari foto. Hanya saran; keputusan tetap di donatur |
 
 **Notifikasi** (dibuat otomatis saat ada pengajuan / disetujui / ditolak / diterima / dibatalkan)
 

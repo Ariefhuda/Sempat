@@ -10,7 +10,7 @@ import com.sempatapps.ai.ktp.DetectedBox
 import com.sempatapps.ai.ktp.FotoKtpLoader
 import com.sempatapps.ai.ktp.KtpReader
 import com.sempatapps.data.location.AlamatGeocoder
-import com.sempatapps.data.location.Koordinat
+import com.sempatapps.data.location.LokasiPengguna
 import com.sempatapps.data.remote.ApiException
 import com.sempatapps.data.repository.AuthRepository
 import com.sempatapps.domain.model.DataDaftar
@@ -33,9 +33,11 @@ enum class StatusScan { BELUM, MEMBACA, GAGAL }
 data class RegisterUiState(
     val data: DataDaftar = DataDaftar(peran = HomeRole.DONOR),
     val statusScan: StatusScan = StatusScan.BELUM,
-    /** true kalau pengguna pilih "Isi Data Sendiri" (KTP tidak terbaca). */
+    /** true = mengisi sendiri tanpa KTP. NIK dan tanggal lahir tidak ditanyakan. */
     val isiManual: Boolean = false,
-    val setujuKetentuan: Boolean = true,
+    /** Persetujuan harus dicentang sendiri oleh pengguna, jadi awalnya kosong. */
+    val setujuKetentuan: Boolean = false,
+    val mencariLokasi: Boolean = false,
     val kode: String = "",
     val kodeTerisiOtomatis: Boolean = false,
     /** Waktu (SystemClock.elapsedRealtime) kapan tombol "Kirim Ulang" boleh dipakai lagi. */
@@ -56,6 +58,7 @@ class RegisterViewModel @Inject constructor(
     private val fotoLoader: FotoKtpLoader,
     private val authRepository: AuthRepository,
     private val geocoder: AlamatGeocoder,
+    private val lokasi: LokasiPengguna,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(RegisterUiState())
@@ -106,7 +109,7 @@ class RegisterViewModel @Inject constructor(
             it.copy(
                 statusScan = StatusScan.BELUM,
                 isiManual = true,
-                data = it.data.copy(ktp = KtpData(perluDicek = setOf(KtpField.NIK, KtpField.NAMA, KtpField.TANGGAL_LAHIR, KtpField.KABUPATEN_KOTA))),
+                data = it.data.copy(ktp = KtpData(nama = it.data.ktp.nama, kabupatenKota = it.data.ktp.kabupatenKota)),
             )
         }
     }
@@ -120,7 +123,7 @@ class RegisterViewModel @Inject constructor(
         it.copy(
             ktp = when (field) {
                 KtpField.NIK -> ktp.copy(nik = nilai.filter(Char::isDigit).take(16))
-                KtpField.NAMA -> ktp.copy(nama = nilai.uppercase())
+                KtpField.NAMA -> ktp.copy(nama = if (_state.value.isiManual) nilai.take(100) else nilai.uppercase())
                 KtpField.TANGGAL_LAHIR -> ktp.copy(tanggalLahir = nilai.take(10))
                 KtpField.KABUPATEN_KOTA -> ktp.copy(kabupatenKota = nilai.uppercase())
                 KtpField.ALAMAT -> ktp.copy(alamat = nilai.uppercase().take(120))
@@ -129,7 +132,7 @@ class RegisterViewModel @Inject constructor(
     }
 
     /** Kolom yang isinya belum valid. Kosong = boleh lanjut. */
-    fun kolomSalah(): Set<KtpField> = kolomKtpSalah(data.ktp)
+    fun kolomSalah(): Set<KtpField> = kolomKtpSalah(data.ktp, tanpaKtp = _state.value.isiManual)
 
     fun noHpValid(): Boolean = noHpValid(data.noHp)
 
@@ -137,25 +140,42 @@ class RegisterViewModel @Inject constructor(
 
     fun pilihLokasi(titik: TitikLokasi) = updateData { it.copy(lokasi = titik) }
 
-    /** Titik awal peta: lokasi yang sudah dipilih, lalu alamat dari KTP, lalu kota dari KTP. */
-    suspend fun titikAwalPeta(): Koordinat? =
-        data.lokasi?.let { Koordinat(it.latitude, it.longitude) }
-            ?: alamatKtpLengkap().takeIf { it.isNotBlank() }?.let { geocoder.cari(it) }
-            ?: data.ktp.kabupatenKota.takeIf { it.isNotBlank() }?.let { geocoder.cari(it) }
+    fun gpsMati(): Boolean = lokasi.adaIzin() && !lokasi.gpsNyala()
 
-    /**
-     * Kalau belum pilih lokasi dan KTP punya alamat, cari titiknya di OpenStreetMap
-     * supaya pengguna tinggal memeriksa, tidak mulai dari nol. Tidak menimpa pilihan pengguna.
-     */
-    suspend fun isiLokasiDariKtp() {
-        if (data.lokasi != null) return
-        val alamat = alamatKtpLengkap()
-        if (alamat.isBlank()) return
-        val titik = geocoder.cari(alamat) ?: return
-        if (data.lokasi == null) {
-            pilihLokasi(TitikLokasi(titik.latitude, titik.longitude, alamat = alamat.lowercase().split(" ").joinToString(" ") { kata -> kata.replaceFirstChar { it.uppercase() } }))
+    /** Isi lokasi dari posisi HP sekarang. [boleh] = pengguna mengizinkan lokasi. */
+    fun pakaiLokasiSekarang(boleh: Boolean) {
+        if (!boleh) {
+            _state.update { it.copy(pesanError = "Lokasi belum diizinkan. Kamu tetap bisa memilih sendiri di peta.") }
+            return
+        }
+        cariLokasi(gagal = "Lokasimu belum ketemu. Coba lagi di dekat jendela, atau pilih sendiri di peta.") {
+            lokasi.sekarang()?.let { titik ->
+                val alamat = geocoder.alamatDari(titik.latitude, titik.longitude)
+                TitikLokasi(titik.latitude, titik.longitude, alamat?.teks ?: "Titik di peta", alamat?.kota.orEmpty())
+            }
         }
     }
+
+    /** Isi lokasi dari alamat yang tertulis di KTP. */
+    fun pakaiAlamatKtp() = cariLokasi(gagal = "Alamat KTP tidak ketemu di peta. Pilih sendiri di peta, ya.") {
+        geocoder.cari(alamatKtpLengkap())?.let { titik ->
+            val tertulis = listOf(data.ktp.alamat, data.ktp.kelurahan, data.ktp.kecamatan, data.ktp.kabupatenKota).filter { it.isNotBlank() }.joinToString(", ")
+            TitikLokasi(titik.latitude, titik.longitude, hurufJudul(tertulis), data.ktp.kabupatenKota)
+        }
+    }
+
+    private fun cariLokasi(gagal: String, cari: suspend () -> TitikLokasi?) {
+        if (_state.value.mencariLokasi) return
+        _state.update { it.copy(mencariLokasi = true, pesanError = null) }
+        viewModelScope.launch {
+            val titik = cari()
+            if (titik != null) pilihLokasi(titik)
+            _state.update { it.copy(mencariLokasi = false, pesanError = if (titik == null) gagal else null) }
+        }
+    }
+
+    private fun hurufJudul(teks: String) =
+        teks.lowercase().split(" ").joinToString(" ") { kata -> kata.replaceFirstChar { it.uppercase() } }
 
     /** Alamat dari KTP digabung kelurahan, kecamatan, dan kota, mis. "JL SETIA BUDI NO 5, KEL X, KEC Y, KOTA MEDAN". */
     private fun alamatKtpLengkap(): String {
@@ -165,11 +185,6 @@ class RegisterViewModel @Inject constructor(
             .filter { it.isNotEmpty() }
             .joinToString(", ") + if (ktp.alamat.isNotBlank()) ", Indonesia" else ""
     }
-
-    suspend fun cariTempat(nama: String): Koordinat? = geocoder.cari(nama)
-
-    suspend fun alamatDari(latitude: Double, longitude: Double): String =
-        geocoder.alamatDari(latitude, longitude).orEmpty()
 
     fun ubahPatokan(patokan: String) = updateData { it.copy(patokan = patokan.take(255)) }
 

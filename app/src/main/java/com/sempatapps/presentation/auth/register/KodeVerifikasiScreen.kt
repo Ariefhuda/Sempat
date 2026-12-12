@@ -1,5 +1,10 @@
 package com.sempatapps.presentation.auth.register
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.imePadding
+import com.sempatapps.domain.model.formatNoHp
+import androidx.compose.foundation.layout.widthIn
 import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -122,57 +127,61 @@ internal fun KodeVerifikasiContent(
             .background(Canvas)
             .statusBarsPadding()
             .navigationBarsPadding()
+            .imePadding()
             .padding(horizontal = 20.dp),
     ) {
-        JudulDaftar(onBackClick, judul)
-        Spacer(Modifier.height(16.dp))
-        Text("Cek Nomor HP", style = Heading2, color = Primary)
-        Spacer(Modifier.height(2.dp))
-        Text("Kode 6 angka sudah dikirim lewat WhatsApp ke ${samarkanNoHp(noHp)}", style = BodyBold, color = Muted)
+        // Isi bisa digulir; tombol di bawahnya selalu terlihat, juga waktu papan ketik terbuka.
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            JudulDaftar(onBackClick, judul)
+            Spacer(Modifier.height(16.dp))
+            Text("Cek nomor HP", style = Heading2, color = Primary)
+            Spacer(Modifier.height(2.dp))
+            Text("Kode 6 angka sudah dikirim lewat WhatsApp ke ${formatNoHp(noHp)}", style = Body, color = Muted)
 
-        Spacer(Modifier.height(32.dp))
-        val shape = RoundedCornerShape(12.dp)
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier
-                .fillMaxWidth()
-                .shadow(18.dp, shape, spotColor = ShadowCard, ambientColor = ShadowCard)
-                .clip(shape)
-                .background(Canvas)
-                .padding(horizontal = 28.dp, vertical = 16.dp),
-        ) {
-            Text("Kode 6 angka", style = Heading3, color = Color.Black)
-            Spacer(Modifier.height(24.dp))
-            KotakKode(kode = kode, salah = pesanError != null, onChange = onKodeChange)
-            Spacer(Modifier.height(20.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = if (sisaDetik > 0) "Kirim ulang dalam %02d:%02d".format(sisaDetik / 60, sisaDetik % 60) else "Belum dapat kode?",
-                    style = Body,
-                    color = Ink,
-                    modifier = Modifier.weight(1f),
-                )
-                val bisaKirim = sisaDetik == 0L && !sedangProses
-                Box(
-                    contentAlignment = Alignment.CenterEnd,
-                    modifier = Modifier
-                        .heightIn(min = 44.dp)
-                        .clickable(enabled = bisaKirim, role = Role.Button, onClick = onKirimUlang),
-                ) {
-                    Text("Kirim Ulang", style = BodyBold, color = if (bisaKirim) Primary else Color(0xFF8A9490), textAlign = TextAlign.End)
+            Spacer(Modifier.height(32.dp))
+            val shape = RoundedCornerShape(12.dp)
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .shadow(18.dp, shape, spotColor = ShadowCard, ambientColor = ShadowCard)
+                    .clip(shape)
+                    .background(Canvas)
+                    .padding(horizontal = 28.dp, vertical = 16.dp),
+            ) {
+                Text("Kode 6 angka", style = Heading3, color = Color.Black)
+                Spacer(Modifier.height(24.dp))
+                KotakKode(kode = kode, salah = pesanError != null, onChange = onKodeChange)
+                Spacer(Modifier.height(20.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = if (sisaDetik > 0) "Kirim ulang dalam %02d:%02d".format(sisaDetik / 60, sisaDetik % 60) else "Belum dapat kode?",
+                        style = Body,
+                        color = Ink,
+                        modifier = Modifier.weight(1f),
+                    )
+                    val bisaKirim = sisaDetik == 0L && !sedangProses
+                    Box(
+                        contentAlignment = Alignment.CenterEnd,
+                        modifier = Modifier
+                            .heightIn(min = 44.dp)
+                            .clickable(enabled = bisaKirim, role = Role.Button, onClick = onKirimUlang),
+                    ) {
+                        Text("Kirim ulang", style = BodyBold, color = if (bisaKirim) Primary else Muted, textAlign = TextAlign.End)
+                    }
                 }
             }
-        }
 
-        Spacer(Modifier.height(16.dp))
-        when {
-            pesanError != null -> ErrorBox(title = pesanError, message = null)
-            terisiOtomatis -> InfoBox(R.drawable.ic_sparkle, "Kode sudah terisi otomatis ✓", textStyle = BodyBold.copy(fontSize = 14.sp))
-        }
+            Spacer(Modifier.height(16.dp))
+            when {
+                pesanError != null -> ErrorBox(title = pesanError, message = null)
+                terisiOtomatis -> InfoBox(R.drawable.ic_sparkle, "Kode sudah terisi otomatis ✓", textStyle = BodyBold)
+            }
 
-        Spacer(Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(12.dp))
         PrimaryButton(
-            text = if (sedangProses) "Memeriksa..." else "Lanjutkan",
+            text = if (sedangProses) "Memeriksa..." else "Lanjut",
             onClick = onLanjut,
             enabled = kode.length == 6 && !sedangProses,
         )
@@ -217,12 +226,14 @@ private fun KotakKode(kode: String, salah: Boolean, onChange: (String) -> Unit) 
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
         decorationBox = {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Lebar dibagi rata, jadi keenam kotak selalu muat di HP sekecil apa pun.
+            Row(Modifier.widthIn(max = 340.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 repeat(6) { i ->
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(width = 44.dp, height = 60.dp)
+                            .weight(1f)
+                            .height(60.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(Color.White)
                             .border(2.dp, if (salah) ErrorBorder else Primary, RoundedCornerShape(10.dp)),
@@ -237,12 +248,6 @@ private fun KotakKode(kode: String, salah: Boolean, onChange: (String) -> Unit) 
             }
         },
     )
-}
-
-/** "6281234567890" → "0812-xxxx-xxxx" (sama dengan Figma). */
-private fun samarkanNoHp(noHp: String): String {
-    val lokal = "0" + noHp.removePrefix("62").removePrefix("0")
-    return "${lokal.take(4)}-xxxx-xxxx"
 }
 
 @Preview(widthDp = 402, heightDp = 874)

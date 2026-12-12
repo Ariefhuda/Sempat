@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <cache-path name="foto_ktp" path="ktp/" />
+    <cache-path name="foto_pangan" path="pangan/" />
 </paths>

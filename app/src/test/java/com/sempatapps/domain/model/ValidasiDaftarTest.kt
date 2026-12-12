@@ -51,7 +51,13 @@ class ValidasiDaftarTest {
     }
 
     @Test
-    fun `KTP kosong (isi manual) semua kolom ditandai`() {
+    fun `tanpa KTP cukup nama saja`() {
+        assertEquals(emptySet<KtpField>(), kolomKtpSalah(KtpData(nama = "Siti Rahma"), hariIni, tanpaKtp = true))
+        assertEquals(setOf(KtpField.NAMA), kolomKtpSalah(KtpData(), hariIni, tanpaKtp = true))
+    }
+
+    @Test
+    fun `KTP terfoto tapi kosong semua kolom ditandai`() {
         // Alamat opsional, jadi tidak ikut dianggap wajib.
         assertEquals(setOf(KtpField.NIK, KtpField.NAMA, KtpField.TANGGAL_LAHIR, KtpField.KABUPATEN_KOTA), kolomKtpSalah(KtpData(), hariIni))
     }

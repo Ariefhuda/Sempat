@@ -1,39 +1,38 @@
 package com.sempatapps.core.designsystem.component
 
-import androidx.annotation.DrawableRes
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sempatapps.core.designsystem.Canvas
+import com.sempatapps.core.designsystem.Caption
+import com.sempatapps.core.designsystem.GarisKartu
 import com.sempatapps.core.designsystem.Muted
-import com.sempatapps.core.designsystem.PaleTeal
-import com.sempatapps.core.designsystem.PrimaryDarker
+import com.sempatapps.core.designsystem.PrimaryDark
+import com.sempatapps.core.designsystem.PrimaryLightHover
 
 /** Satu tab di [SempatBottomBar]. */
-data class ItemNavbar(@DrawableRes val ikon: Int, val label: String)
+data class ItemNavbar(val ikon: ImageVector, val label: String)
 
 /**
  * Navbar bawah yang dipakai donatur dan penerima. Tampilannya sama,
@@ -57,36 +56,35 @@ fun SempatBottomBar(
             .navigationBarsPadding()
             .padding(horizontal = 20.dp, vertical = 6.dp),
     ) {
-        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(38.dp), color = Color.White, shadowElevation = 9.dp) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .height(70.dp),
-                horizontalArrangement = Arrangement.SpaceAround,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), color = Color.White, border = BorderStroke(1.dp, GarisKartu)) {
+            Row(Modifier.fillMaxWidth().padding(6.dp)) {
                 items.forEachIndexed { i, item ->
                     val dipilih = i == aktif
+                    // Tulisan selalu tampil (bukan ikon saja) supaya tidak perlu menebak arti ikonnya.
                     Column(
                         Modifier
-                            .widthIn(min = 58.dp)
-                            .clickable(role = Role.Tab) { onPilih(i) },
+                            .weight(1f)
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(if (dipilih) PrimaryLightHover else Color.Transparent)
+                            .selectable(selected = dipilih, role = Role.Tab) { onPilih(i) }
+                            .padding(vertical = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Box(
-                            Modifier
-                                .size(if (dipilih) 44.dp else 32.dp)
-                                .background(if (dipilih) PaleTeal else Color.Transparent, CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Image(
-                                painterResource(item.ikon),
-                                contentDescription = item.label,
-                                modifier = Modifier.size(if (dipilih) 29.dp else 25.dp),
-                                colorFilter = ColorFilter.tint(if (dipilih) PrimaryDarker else Muted),
-                            )
-                        }
-                        if (!dipilih) Text(item.label, color = Muted, fontSize = 11.sp)
+                        Icon(
+                            item.ikon,
+                            contentDescription = null,
+                            tint = if (dipilih) PrimaryDark else Muted,
+                            modifier = Modifier.size(26.dp),
+                        )
+                        Text(
+                            item.label,
+                            style = Caption.copy(
+                                lineHeight = 20.sp,
+                                fontWeight = if (dipilih) FontWeight.Bold else FontWeight.Normal,
+                                color = if (dipilih) PrimaryDark else Muted,
+                            ),
+                            maxLines = 1,
+                        )
                     }
                 }
             }

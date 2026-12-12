@@ -1,0 +1,7 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <!-- Mangkuk dengan daun. Ikon notifikasi wajib satu warna. -->
+    <path android:fillColor="#FFFFFFFF" android:pathData="M3,13h18c0,4 -2.6,7 -6,7.8V21H9v-0.2C5.6,20 3,17 3,13z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M12,11.5C11.6,7.6 8.8,5 5,4.8C5.2,8.8 7.9,11.4 12,11.5z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M12.6,11.5C12.8,6.8 15.4,3.4 19.4,3C19.6,7.6 17,11 12.6,11.5z" />
+</vector>

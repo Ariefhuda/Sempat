@@ -22,7 +22,10 @@ camerax = "1.6.2"
 mlkitTextRecognition = "16.0.1"
 litert = "1.4.1"
 ktor = "3.2.3"
-osmdroid = "6.1.20"
+maplibre = "13.8.0"
+playServicesLocation = "21.4.0"
+firebaseBom = "35.3.0"
+googleServices = "4.6.0"
 exifinterface = "1.4.1"
 
 junit = "4.13.2"
@@ -88,8 +91,13 @@ ktor-client-okhttp = { module = "io.ktor:ktor-client-okhttp", version.ref = "kto
 ktor-client-content-negotiation = { module = "io.ktor:ktor-client-content-negotiation", version.ref = "ktor" }
 ktor-serialization-kotlinx-json = { module = "io.ktor:ktor-serialization-kotlinx-json", version.ref = "ktor" }
 
-# Peta OpenStreetMap (gratis, tanpa API key)
-osmdroid = { module = "org.osmdroid:osmdroid-android", version.ref = "osmdroid" }
+# Peta 3D dari data OpenStreetMap (gratis, tanpa API key). Varian OpenGL supaya jalan juga di HP lama.
+maplibre = { module = "org.maplibre.gl:android-sdk-opengl", version.ref = "maplibre" }
+
+# Lokasi HP (GPS) dan push notification
+play-services-location = { module = "com.google.android.gms:play-services-location", version.ref = "playServicesLocation" }
+firebase-bom = { module = "com.google.firebase:firebase-bom", version.ref = "firebaseBom" }
+firebase-messaging = { module = "com.google.firebase:firebase-messaging" }
 
 # Baca rotasi foto dari kamera
 androidx-exifinterface = { module = "androidx.exifinterface:exifinterface", version.ref = "exifinterface" }
@@ -101,6 +109,7 @@ androidx-espresso-core = { module = "androidx.test.espresso:espresso-core", vers
 androidx-compose-foundation = { group = "androidx.compose.foundation", name = "foundation", version.ref = "foundation" }
 
 [plugins]
+google-services = { id = "com.google.gms.google-services", version.ref = "googleServices" }
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }

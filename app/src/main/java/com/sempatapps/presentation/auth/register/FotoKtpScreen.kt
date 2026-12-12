@@ -1,5 +1,9 @@
 package com.sempatapps.presentation.auth.register
 
+import com.sempatapps.core.designsystem.component.LayarSempat
+import com.sempatapps.core.designsystem.Caption
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.heightIn
 import android.Manifest
 import android.content.pm.PackageManager
 import android.widget.Toast
@@ -40,7 +44,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -133,82 +136,25 @@ private fun FotoKtpContent(
     onPilihGaleri: () -> Unit,
     onIsiManual: () -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Canvas)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(horizontal = 20.dp),
+    LayarSempat(
+        judul = "Isi data diri",
+        onKembali = onBackClick,
+        bawah = {
+            SecondaryButton(text = "Isi sendiri tanpa KTP", onClick = onIsiManual, enabled = statusScan != StatusScan.MEMBACA)
+            Text("Cukup nama dan nomor HP", style = Caption)
+        },
     ) {
-        Spacer(Modifier.height(6.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(17.dp)) {
-            BackButton(onBackClick = onBackClick)
-            Text("Foto KTP", style = Heading2, color = Ink)
+        item {
+            Text("Foto KTP supaya cepat terisi", style = Title, color = PrimaryDark)
+            Text("Tidak wajib. Fotonya dibaca di HP ini saja, tidak dikirim ke mana pun.", style = Body)
         }
-
-        Spacer(Modifier.height(25.dp))
-        Text("Foto KTP", style = Title, color = PrimaryDark)
-        Text("Data dibaca di HP ini. Foto KTP tidak dikirim ke server.", style = Body, modifier = Modifier.width(254.dp))
-
-        Spacer(Modifier.height(14.dp))
-        PanduanFoto()
-
-        Spacer(Modifier.height(14.dp))
-        KartuAmbilFoto(statusScan = statusScan, onClick = onAmbilFoto)
-        Spacer(Modifier.height(12.dp))
-        SecondaryButton(
-            text = "Pilih dari Galeri",
-            onClick = onPilihGaleri,
-            enabled = statusScan != StatusScan.MEMBACA,
-        )
-
+        item { KartuAmbilFoto(statusScan = statusScan, onClick = onAmbilFoto) }
+        item {
+            SecondaryButton(text = "Pilih dari galeri", onClick = onPilihGaleri, enabled = statusScan != StatusScan.MEMBACA)
+        }
         if (statusScan == StatusScan.GAGAL) {
-            Spacer(Modifier.height(20.dp))
-            ErrorBox(
-                title = "KTP belum terbaca.",
-                message = "Pastikan semua tulisan kelihatan, tidak silau, dan KTP tidak terpotong.",
-            )
-            Spacer(Modifier.weight(1f))
-            SecondaryButton(text = "Isi Data Sendiri", onClick = onIsiManual)
-            Spacer(Modifier.height(20.dp))
-        } else {
-            Spacer(Modifier.height(40.dp))
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(28.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(PrimaryLightActive),
-            ) {
-                Text("Data akun terisi otomatis dari KTP", style = Body, color = PrimaryDark, textAlign = TextAlign.Center)
-            }
-        }
-    }
-}
-
-/** Tiga hal yang paling sering bikin KTP tidak terbaca. */
-@Composable
-private fun PanduanFoto() {
-    val langkah = listOf(
-        "Letakkan KTP di atas meja dengan cahaya terang",
-        "Pastikan semua tulisan terlihat jelas, tidak terpotong",
-        "Hindari pantulan lampu atau kilatan kamera",
-    )
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(PrimaryLightActive)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text("Biar KTP cepat terbaca", style = BodyBold, color = PrimaryDark)
-        langkah.forEach { teks ->
-            Row(verticalAlignment = Alignment.Top) {
-                Text("•  ", style = Body, color = PrimaryDark)
-                Text(teks, style = Body, color = Ink)
+            item {
+                ErrorBox(title = "KTP belum terbaca.", message = "Coba foto ulang di tempat terang, atau isi sendiri saja.")
             }
         }
     }
@@ -223,12 +169,13 @@ private fun KartuAmbilFoto(statusScan: StatusScan, onClick: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
         modifier = Modifier
             .fillMaxWidth()
-            .height(235.dp)
+            .heightIn(min = 210.dp)
             .shadow(4.dp, shape, spotColor = ShadowFaint, ambientColor = ShadowFaint)
             .clip(shape)
             .background(Canvas)
             .border(1.dp, Primary, shape)
-            .clickable(enabled = !membaca, role = Role.Button, onClick = onClick),
+            .clickable(enabled = !membaca, role = Role.Button, onClick = onClick)
+            .padding(20.dp),
     ) {
         Box(
             contentAlignment = Alignment.Center,
@@ -245,13 +192,14 @@ private fun KartuAmbilFoto(statusScan: StatusScan, onClick: () -> Unit) {
         }
         Text(
             text = when (statusScan) {
-                StatusScan.BELUM -> "Ambil Foto KTP"
+                StatusScan.BELUM -> "Foto KTP"
                 StatusScan.MEMBACA -> "Membaca KTP..."
-                StatusScan.GAGAL -> "Foto Ulang"
+                StatusScan.GAGAL -> "Foto ulang"
             },
             style = Title,
             color = Ink,
         )
+        Text("Taruh KTP di tempat terang, seluruh tulisannya masuk kotak, tanpa pantulan lampu.", style = Caption, textAlign = TextAlign.Center)
     }
 }
 

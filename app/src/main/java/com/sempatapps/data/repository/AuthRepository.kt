@@ -56,7 +56,8 @@ class ApiAuthRepository @Inject constructor(
                 nik = data.ktp.nik,
                 nama = data.ktp.nama,
                 tanggalLahir = data.ktp.tanggalLahir,
-                kabupatenKota = data.ktp.kabupatenKota,
+                // Tanpa KTP, kotanya diambil dari titik yang dipilih di peta.
+                kabupatenKota = data.ktp.kabupatenKota.ifBlank { lokasi.kota },
                 lokasi = LokasiDto(lokasi.latitude, lokasi.longitude, lokasi.alamat, data.patokan),
                 password = password,
             ),

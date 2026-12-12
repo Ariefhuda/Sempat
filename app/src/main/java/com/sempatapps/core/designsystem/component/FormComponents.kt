@@ -1,5 +1,6 @@
 package com.sempatapps.core.designsystem.component
 
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -70,6 +72,8 @@ fun SempatTextField(
     isError: Boolean = false,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     leading: String? = null,
+    /** Dijalankan waktu tombol "Selesai" di papan ketik ditekan. */
+    onSelesai: (() -> Unit)? = null,
 ) {
     var passwordTerlihat by remember { mutableStateOf(false) }
     val transformation = if (isPassword && !passwordTerlihat) PasswordVisualTransformation() else VisualTransformation.None
@@ -81,17 +85,18 @@ fun SempatTextField(
         textStyle = Body.copy(color = Ink),
         visualTransformation = transformation,
         keyboardOptions = if (isPassword) keyboardOptions.copy(keyboardType = KeyboardType.Password) else keyboardOptions,
+        keyboardActions = KeyboardActions(onDone = onSelesai?.let { aksi -> { aksi() } }),
         modifier = modifier.fillMaxWidth(),
         decorationBox = { field ->
             Row(
-                verticalAlignment = if (singleLine) Alignment.CenterVertically else Alignment.Top,
+                verticalAlignment = if (singleLine || minHeight <= 56.dp) Alignment.CenterVertically else Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier
                     .heightIn(min = minHeight)
                     .clip(FieldShape)
                     .background(Color.White)
                     .border(1.dp, if (isError) ErrorBorder else FieldBorder, FieldShape)
-                    .padding(horizontal = if (isPassword) 16.dp else 10.dp, vertical = 10.dp),
+                    .padding(start = 16.dp, end = if (isPassword) 6.dp else 16.dp, top = if (isPassword) 6.dp else 10.dp, bottom = if (isPassword) 6.dp else 10.dp),
             ) {
                 if (leading != null) Text(leading, style = Body, color = Placeholder)
                 Box(Modifier.weight(1f)) {
@@ -103,8 +108,10 @@ fun SempatTextField(
                         painter = painterResource(R.drawable.ic_eye),
                         contentDescription = if (passwordTerlihat) "Sembunyikan password" else "Lihat password",
                         modifier = Modifier
-                            .size(24.dp)
-                            .clickable(role = Role.Button) { passwordTerlihat = !passwordTerlihat },
+                            .clip(CircleShape)
+                            .clickable(role = Role.Button) { passwordTerlihat = !passwordTerlihat }
+                            .size(44.dp)
+                            .padding(10.dp),
                     )
                 }
             }

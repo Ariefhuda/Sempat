@@ -13,10 +13,15 @@ fun noHpValid(noHp: String): Boolean {
     return angka.startsWith("8") && angka.length in 9..12
 }
 
-/** Kolom KTP yang isinya belum benar. Kosong = boleh lanjut. */
-fun kolomKtpSalah(ktp: KtpData, hariIni: LocalDate = LocalDate.now()): Set<KtpField> = buildSet {
-    if (ktp.nik.length != 16 || !ktp.nik.all(Char::isDigit)) add(KtpField.NIK)
+/**
+ * Kolom yang isinya belum benar. Kosong = boleh lanjut.
+ *
+ * KTP tidak wajib. Dengan [tanpaKtp] yang diperlukan hanya nama; NIK dan tanggal lahir dibiarkan kosong.
+ */
+fun kolomKtpSalah(ktp: KtpData, hariIni: LocalDate = LocalDate.now(), tanpaKtp: Boolean = false): Set<KtpField> = buildSet {
     if (ktp.nama.isBlank()) add(KtpField.NAMA)
+    if (tanpaKtp) return@buildSet
+    if (ktp.nik.length != 16 || !ktp.nik.all(Char::isDigit)) add(KtpField.NIK)
     if (!tanggalLahirValid(ktp.tanggalLahir, hariIni)) add(KtpField.TANGGAL_LAHIR)
     if (ktp.kabupatenKota.isBlank()) add(KtpField.KABUPATEN_KOTA)
 }

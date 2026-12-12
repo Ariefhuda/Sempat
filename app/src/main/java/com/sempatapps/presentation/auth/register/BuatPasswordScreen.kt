@@ -1,5 +1,8 @@
 package com.sempatapps.presentation.auth.register
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -25,6 +28,7 @@ import com.sempatapps.R
 import com.sempatapps.core.designsystem.Body
 import com.sempatapps.core.designsystem.BodyBold
 import com.sempatapps.core.designsystem.Canvas
+import com.sempatapps.core.designsystem.Caption
 import com.sempatapps.core.designsystem.ErrorText
 import com.sempatapps.core.designsystem.Heading2
 import com.sempatapps.core.designsystem.Muted
@@ -73,8 +77,8 @@ fun BuatPasswordScreen(
     if (state.daftarBerhasil) {
         SempatDialog(
             illustrationRes = R.drawable.ilustrasi_daftar_berhasil,
-            title = "Pendaftaran Berhasil!",
-            message = "Akun SEMPAT kamu sudah siap digunakan. Yuk, mulai perjalananmu!",
+            title = "Akunmu sudah jadi",
+            message = "Selamat datang di SemPat. Yuk, mulai!",
             primaryText = "Mulai",
             onPrimary = onMulai,
             onDismiss = onMulai,
@@ -101,47 +105,51 @@ private fun BuatPasswordContent(
             .background(Canvas)
             .statusBarsPadding()
             .navigationBarsPadding()
+            .imePadding()
             .padding(horizontal = 20.dp),
     ) {
-        JudulDaftar(onBackClick)
-        Spacer(Modifier.height(16.dp))
-        Text("Buat Password", style = Heading2, color = Primary)
-        Spacer(Modifier.height(2.dp))
-        Text("Dipakai kalau kamu perlu masuk lagi, misalnya saat ganti HP.", style = BodyBold, color = Muted)
-
-        Spacer(Modifier.height(32.dp))
-        Text("Password", style = BodyBold, color = Color.Black)
-        SempatTextField(
-            value = password,
-            onValueChange = onPasswordChange,
-            placeholder = "Minimal 8 huruf atau angka",
-            isPassword = true,
-            isError = salahPassword != null && password.length < 8,
-            minHeight = 60.dp,
-        )
-        Spacer(Modifier.height(16.dp))
-        Text("Ulangi Password", style = BodyBold, color = Color.Black)
-        SempatTextField(
-            value = ulangi,
-            onValueChange = onUlangiChange,
-            placeholder = "Ketik lagi password yang sama",
-            isPassword = true,
-            isError = salahPassword != null && password.length >= 8,
-            minHeight = 60.dp,
-        )
-        if (salahPassword != null) {
-            Text(salahPassword, style = Body.copy(fontSize = 12.sp, lineHeight = 18.sp), color = ErrorText, modifier = Modifier.padding(top = 4.dp))
-        }
-        Spacer(Modifier.height(16.dp))
-        InfoBox(R.drawable.ic_shield_check, "Setelah daftar, kamu langsung masuk dan tidak perlu masuk lagi di HP ini.")
-        if (pesanError != null) {
+        // Isi bisa digulir; tombol di bawahnya selalu terlihat, juga waktu papan ketik terbuka.
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            JudulDaftar(onBackClick)
             Spacer(Modifier.height(16.dp))
-            ErrorBox(title = "Gagal mendaftar.", message = pesanError)
-        }
+            Text("Buat password", style = Heading2, color = Primary)
+            Spacer(Modifier.height(2.dp))
+            Text("Dipakai kalau kamu perlu masuk lagi, misalnya saat ganti HP.", style = Body, color = Muted)
 
-        Spacer(Modifier.weight(1f))
+            Spacer(Modifier.height(32.dp))
+            Text("Password", style = BodyBold, color = Color.Black)
+            SempatTextField(
+                value = password,
+                onValueChange = onPasswordChange,
+                placeholder = "Minimal 8 huruf atau angka",
+                isPassword = true,
+                isError = salahPassword != null && password.length < 8,
+                minHeight = 60.dp,
+            )
+            Spacer(Modifier.height(16.dp))
+            Text("Ulangi password", style = BodyBold, color = Color.Black)
+            SempatTextField(
+                value = ulangi,
+                onValueChange = onUlangiChange,
+                placeholder = "Ketik lagi password yang sama",
+                isPassword = true,
+                isError = salahPassword != null && password.length >= 8,
+                minHeight = 60.dp,
+            )
+            if (salahPassword != null) {
+                Text(salahPassword, style = Caption, color = ErrorText, modifier = Modifier.padding(top = 4.dp))
+            }
+            Spacer(Modifier.height(16.dp))
+            InfoBox(R.drawable.ic_shield_check, "Setelah daftar, kamu langsung masuk dan tidak perlu masuk lagi di HP ini.")
+            if (pesanError != null) {
+                Spacer(Modifier.height(16.dp))
+                ErrorBox(title = "Gagal mendaftar.", message = pesanError)
+            }
+
+        }
+        Spacer(Modifier.height(12.dp))
         PrimaryButton(
-            text = if (sedangProses) "Menyimpan..." else "Simpan & Selesai",
+            text = if (sedangProses) "Menyimpan..." else "Simpan",
             onClick = onSimpan,
             enabled = !sedangProses,
         )

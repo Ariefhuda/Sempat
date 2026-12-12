@@ -1,18 +1,16 @@
 package com.sempatapps.presentation.akun
 
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.ImageDecoder
 import android.net.Uri
-import android.os.Build
-import android.provider.MediaStore
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sempatapps.data.local.SessionStore
-import com.sempatapps.data.location.AlamatGeocoder
 import com.sempatapps.data.remote.LokasiDto
 import com.sempatapps.data.remote.ProfilDto
+import com.sempatapps.core.util.perkecilFoto
+import com.sempatapps.data.location.PencariTitik
+import com.sempatapps.data.repository.pesanPengguna
+import com.sempatapps.push.PendaftarPush
 import com.sempatapps.data.remote.SempatApi
 import com.sempatapps.data.remote.alamatFoto
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -22,7 +20,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
 import java.io.File
 import javax.inject.Inject
 
@@ -40,7 +37,8 @@ class AkunViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val sessionStore: SessionStore,
     private val api: SempatApi,
-    private val geocoder: AlamatGeocoder,
+    private val push: PendaftarPush,
+    private val pencariTitik: PencariTitik,
 ) : ViewModel() {
 
     /** Nama dari sesi login; kosong kalau belum termuat. */
@@ -93,7 +91,7 @@ class AkunViewModel @Inject constructor(
     fun gantiFoto(uri: Uri) {
         viewModelScope.launch {
             _sedangProses.value = true
-            val jpeg = withContext(Dispatchers.IO) { runCatching { perkecil(uri) }.getOrNull() }
+            val jpeg = perkecilFoto(context, uri, SISI_MAKS)
             if (jpeg == null) {
                 _pesan.value = "Foto tidak bisa dibuka. Coba foto lain."
                 _sedangProses.value = false
@@ -119,38 +117,33 @@ class AkunViewModel @Inject constructor(
                 hapusSalinanFoto()
                 setProfil(hasil.getOrThrow())
             } else {
-                _pesan.value = hasil?.exceptionOrNull()?.message ?: "Gagal menghapus foto"
+                _pesan.value = hasil?.exceptionOrNull()?.pesanPengguna() ?: "Gagal menghapus foto"
             }
             _sedangProses.value = false
         }
     }
 
-    /**
-     * Ganti alamat akun (alamat usaha donatur / alamat penerima). Titiknya dicari dari teks alamat
-     * lewat OpenStreetMap; kalau tidak ketemu, titik lama dipakai supaya alamat tetap tersimpan.
-     */
-    fun ubahAlamat(alamat: String) {
-        val bersih = alamat.trim()
-        if (bersih.isEmpty()) return
+    /** Ganti alamat akun dengan titik yang dipilih di peta. */
+    fun ubahLokasi(lokasi: LokasiDto) {
         viewModelScope.launch {
             val sesi = sessionStore.ambil() ?: return@launch
-            val lama = _profil.value?.lokasi
-            val titik = geocoder.cari(bersih)
-            val lat = titik?.latitude ?: lama?.latitude
-            val lng = titik?.longitude ?: lama?.longitude
-            if (lat == null || lng == null) {
-                _pesan.value = "Alamat tidak ditemukan di peta. Coba tulis lebih lengkap."
-                return@launch
-            }
-            runCatching { api.ubahLokasi(sesi.token, LokasiDto(lat, lng, bersih, lama?.patokan.orEmpty())) }
-                .onSuccess { setProfil(it) }
-                .onFailure { _pesan.value = it.message ?: "Gagal menyimpan alamat" }
+            _sedangProses.value = true
+            runCatching { api.ubahLokasi(sesi.token, lokasi) }
+                .onSuccess {
+                    setProfil(it)
+                    pencariTitik.lupakan()
+                    _pesan.value = "Alamat sudah diganti"
+                }
+                .onFailure { _pesan.value = it.pesanPengguna() }
+            _sedangProses.value = false
         }
     }
 
     /** Hapus sesi dan data akun di HP ini, lalu [selesai] dipanggil (pindah ke halaman awal). */
     fun keluar(selesai: () -> Unit) {
         viewModelScope.launch {
+            push.cabut()
+            pencariTitik.lupakan()
             sessionStore.hapus()
             hapusSalinanFoto()
             selesai()
@@ -189,45 +182,10 @@ class AkunViewModel @Inject constructor(
         _foto.value = null
     }
 
-    /** Baca foto (sudah diputar sesuai EXIF), perkecil ke sisi terpanjang [SISI_MAKS] px, JPEG kualitas 85. */
-    private fun perkecil(uri: Uri): ByteArray {
-        val asli: Bitmap = if (Build.VERSION.SDK_INT >= 28) {
-            ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
-                val sisi = maxOf(info.size.width, info.size.height)
-                if (sisi > SISI_MAKS) {
-                    val skala = SISI_MAKS.toFloat() / sisi
-                    decoder.setTargetSize((info.size.width * skala).toInt(), (info.size.height * skala).toInt())
-                }
-                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-            }
-        } else {
-            @Suppress("DEPRECATION")
-            MediaStore.Images.Media.getBitmap(context.contentResolver, uri)
-                ?: BitmapFactory.decodeStream(context.contentResolver.openInputStream(uri))
-        }
-        val sisi = maxOf(asli.width, asli.height)
-        val kecil = if (sisi > SISI_MAKS) {
-            val skala = SISI_MAKS.toFloat() / sisi
-            Bitmap.createScaledBitmap(asli, (asli.width * skala).toInt(), (asli.height * skala).toInt(), true)
-        } else {
-            asli
-        }
-        return ByteArrayOutputStream().use { out ->
-            kecil.compress(Bitmap.CompressFormat.JPEG, 85, out)
-            out.toByteArray()
-        }
-    }
-
     private companion object {
         const val FILE_FOTO = "foto_profil.jpg"
         const val FILE_BELUM_TERUNGGAH = "foto_profil.belum_terunggah"
         const val FILE_ALAMAT_TERAKHIR = "foto_profil.alamat"
         const val SISI_MAKS = 720
     }
-}
-
-/** "081234567890" → "0812-3456-7890", supaya enak dibaca di halaman profil. */
-fun formatNoHp(noHp: String): String {
-    val angka = noHp.filter { it.isDigit() }.let { if (it.startsWith("62")) "0" + it.drop(2) else it }
-    return angka.chunked(4).joinToString("-")
 }

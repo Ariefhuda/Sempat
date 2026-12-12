@@ -3,6 +3,7 @@ package com.sempatapps.data.location
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
@@ -11,13 +12,15 @@ import io.ktor.http.HttpHeaders
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import javax.inject.Inject
 import javax.inject.Singleton
 
 data class Koordinat(val latitude: Double, val longitude: Double)
+
+/** Alamat dari satu titik di peta, mis. "Jalan Dr. Mansyur No. 9, Padang Bulan, Medan Baru, Kota Medan". */
+data class AlamatTitik(val teks: String, val kota: String)
 
 /**
  * Cari koordinat dari alamat dan sebaliknya, pakai data OpenStreetMap lewat Nominatim.
@@ -41,33 +44,38 @@ class AlamatGeocoder @Inject constructor() {
     private val antrean = Mutex()
     private var terakhirMs = 0L
 
-    /** Koordinat dari nama tempat atau alamat, mis. "KOTA MEDAN" atau "Jl Setia Budi 5, Medan". */
-    suspend fun cari(alamat: String): Koordinat? {
+    /**
+     * Koordinat dari nama tempat atau alamat, mis. "KOTA MEDAN" atau "Jl Setia Budi 5, Medan".
+     * [dekat] membuat hasil di sekitar titik itu didahulukan ("Jl. Sudirman" ada di hampir semua kota).
+     */
+    suspend fun cari(alamat: String, dekat: Koordinat? = null): Koordinat? {
         if (alamat.isBlank()) return null
         val teks = ambil("search") {
             parameter("q", alamat)
             parameter("format", "json")
             parameter("limit", 1)
             parameter("countrycodes", "id")
+            dekat?.let {
+                parameter("viewbox", "${it.longitude - 0.3},${it.latitude + 0.3},${it.longitude + 0.3},${it.latitude - 0.3}")
+            }
         } ?: return null
         val hasil = runCatching { json.decodeFromString<List<HasilCari>>(teks) }.getOrNull()
         return hasil?.firstOrNull()?.let { Koordinat(it.lat.toDouble(), it.lon.toDouble()) }
     }
 
     /** Alamat yang dikenali OpenStreetMap untuk satu titik di peta. */
-    suspend fun alamatDari(latitude: Double, longitude: Double): String? {
+    suspend fun alamatDari(latitude: Double, longitude: Double): AlamatTitik? {
         val teks = ambil("reverse") {
             parameter("lat", latitude)
             parameter("lon", longitude)
-            parameter("format", "json")
+            parameter("format", "jsonv2")
+            parameter("addressdetails", 1)
             parameter("zoom", 18)
         } ?: return null
-        return runCatching { json.decodeFromString<HasilBalik>(teks).displayName }
-            .getOrNull()
-            ?.takeIf { it.isNotBlank() }
+        return runCatching { susunAlamat(json.decodeFromString<HasilBalik>(teks)) }.getOrNull()
     }
 
-    private suspend fun ambil(jalur: String, parameter: io.ktor.client.request.HttpRequestBuilder.() -> Unit): String? =
+    private suspend fun ambil(jalur: String, atur: HttpRequestBuilder.() -> Unit): String? =
         antrean.withLock {
             val sisa = JEDA_MS - (System.currentTimeMillis() - terakhirMs)
             if (sisa > 0) delay(sisa)
@@ -75,7 +83,7 @@ class AlamatGeocoder @Inject constructor() {
                 client.get("$BASE/$jalur") {
                     header(HttpHeaders.UserAgent, USER_AGENT)
                     header(HttpHeaders.AcceptLanguage, "id")
-                    parameter()
+                    atur()
                 }.bodyAsText()
             } catch (_: Exception) {
                 null
@@ -88,12 +96,33 @@ class AlamatGeocoder @Inject constructor() {
     private data class HasilCari(val lat: String, val lon: String)
 
     @Serializable
-    private data class HasilBalik(@SerialName("display_name") val displayName: String? = null)
+    internal data class HasilBalik(val name: String = "", val address: Map<String, String> = emptyMap())
 
-    private companion object {
-        const val BASE = "https://nominatim.openstreetmap.org"
-        const val JEDA_MS = 1_100L
+    internal companion object {
+        private const val BASE = "https://nominatim.openstreetmap.org"
+        private const val JEDA_MS = 1_100L
+
         // Identitas app saja. Jangan isi dengan nama atau email pribadi.
-        const val USER_AGENT = "com.sempatapps.app/1.0 (Android)"
+        private const val USER_AGENT = "com.sempatapps.app/1.0 (Android)"
+
+        /**
+         * Urutannya selalu: jalan (dan nomor) dulu, baru wilayah. Server memotong bagian pertama
+         * waktu menampilkan lokasi ke orang yang belum disetujui, jadi urutan ini jangan diubah.
+         */
+        fun susunAlamat(hasil: HasilBalik): AlamatTitik? {
+            val a = hasil.address
+            fun pertama(vararg kunci: String) = kunci.firstNotNullOfOrNull { a[it]?.takeIf(String::isNotBlank) }
+
+            val nomor = a["house_number"]?.let { " No. $it" }.orEmpty()
+            val jalan = pertama("road", "pedestrian", "residential")?.plus(nomor)
+                ?: hasil.name.ifBlank { "Titik di peta" }
+            val kota = pertama("city", "county", "town", "regency", "municipality", "state") ?: return null
+            val wilayah = listOfNotNull(
+                pertama("neighbourhood", "suburb", "village", "quarter", "hamlet"),
+                pertama("city_district", "district", "subdistrict", "municipality"),
+                kota,
+            )
+            return AlamatTitik(teks = (listOf(jalan) + wilayah).distinct().joinToString(", "), kota = kota)
+        }
     }
 }

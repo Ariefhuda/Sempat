@@ -1,5 +1,10 @@
 package com.sempatapps.presentation.auth.login
 
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.imePadding
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -28,12 +33,13 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sempatapps.R
 import com.sempatapps.core.designsystem.Body
 import com.sempatapps.core.designsystem.BodyBold
 import com.sempatapps.core.designsystem.Canvas
+import com.sempatapps.core.designsystem.Caption
 import com.sempatapps.core.designsystem.ErrorText
 import com.sempatapps.core.designsystem.Heading1
 import com.sempatapps.core.designsystem.Heading2
@@ -98,7 +104,7 @@ fun LoginScreen(
     state.berhasilSebagai?.let { peran ->
         SempatDialog(
             illustrationRes = R.drawable.ilustrasi_masuk_berhasil,
-            title = "Berhasil Masuk!",
+            title = "Berhasil masuk",
             message = "Selamat datang! Mulai sekarang kamu tidak perlu masuk lagi di HP ini.",
             primaryText = "Mulai",
             onPrimary = { onMulai(peran) },
@@ -118,83 +124,93 @@ private fun LoginContent(
     onDaftarClick: () -> Unit,
     onBackClick: () -> Unit,
 ) {
-    val kecil = Body.copy(fontSize = 12.sp, lineHeight = 18.sp)
-    Column(
+    val kecil = Caption
+    // Tombol di bawah kalau ruangnya cukup; waktu papan ketik terbuka semuanya digulir bersama,
+    // jadi nomor HP dan password tetap terlihat berdua.
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(Canvas)
             .statusBarsPadding()
             .navigationBarsPadding()
+            .imePadding()
             .padding(horizontal = 20.dp),
     ) {
-        Spacer(Modifier.height(2.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(19.dp)) {
-            BackButton(onBackClick = onBackClick)
-            Text("Masuk", style = Heading1, color = Ink)
+        Column(Modifier.verticalScroll(rememberScrollState()).heightIn(min = maxHeight), verticalArrangement = Arrangement.SpaceBetween) {
+            Column {
+                Spacer(Modifier.height(2.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(19.dp)) {
+                    BackButton(onBackClick = onBackClick)
+                    Text("Masuk", style = Heading1, color = Ink)
+                }
+                Spacer(Modifier.height(16.dp))
+                Text("Selamat datang kembali", style = Heading2, color = Primary)
+                Spacer(Modifier.height(2.dp))
+                Text("Masuk pakai nomor HP dan password. Lupa password? Pakai kode OTP saja.", style = Body, color = Muted)
+
+                Spacer(Modifier.height(32.dp))
+                Text("Nomor HP", style = BodyBold, color = Color.Black)
+                SempatTextField(
+                    value = state.noHp,
+                    onValueChange = onNoHpChange,
+                    placeholder = "812 3456 7890",
+                    leading = "+62",
+                    isError = state.noHpSalah,
+                    minHeight = 60.dp,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                )
+                if (state.noHpSalah) Text("Nomor HP belum benar, contoh: 812 3456 7890", style = kecil, color = ErrorText)
+
+                Spacer(Modifier.height(16.dp))
+                Text("Password", style = BodyBold, color = Color.Black)
+                SempatTextField(
+                    value = state.password,
+                    onValueChange = onPasswordChange,
+                    placeholder = "Ketik password",
+                    onSelesai = onMasuk,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    isPassword = true,
+                    isError = state.passwordKosong,
+                    minHeight = 60.dp,
+                )
+                if (state.passwordKosong) Text("Password wajib diisi", style = kecil, color = ErrorText)
+
+                Spacer(Modifier.height(16.dp))
+                InfoBox(R.drawable.ic_shield_check, "Cukup masuk sekali di HP ini. Setelah itu aplikasi langsung terbuka tanpa masuk lagi.")
+                if (state.pesanError != null) {
+                    Spacer(Modifier.height(16.dp))
+                    ErrorBox(title = "Gagal masuk.", message = state.pesanError)
+                }
+            }
+            Column {
+                Spacer(Modifier.height(16.dp))
+                PrimaryButton(
+                    text = if (state.sedangProses) "Memeriksa..." else "Masuk",
+                    onClick = onMasuk,
+                    enabled = !state.sedangProses,
+                )
+                Spacer(Modifier.height(12.dp))
+                SecondaryButton(text = "Masuk pakai kode OTP", onClick = onMasukOtp, enabled = !state.sedangProses)
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Belum punya akun?", style = Body, color = Ink)
+                    Text(
+                        "Daftar",
+                        style = BodyBold,
+                        color = Primary,
+                        modifier = Modifier
+                            .heightIn(min = 44.dp)
+                            .clickable(role = Role.Button, onClick = onDaftarClick)
+                            .padding(vertical = 10.dp),
+                    )
+                }
+                Spacer(Modifier.height(20.dp))
+            }
         }
-        Spacer(Modifier.height(16.dp))
-        Text("Selamat Datang Kembali", style = Heading2, color = Primary)
-        Spacer(Modifier.height(2.dp))
-        Text("Masuk pakai nomor HP dan password. Lupa password? Pakai kode OTP saja.", style = BodyBold, color = Muted)
-
-        Spacer(Modifier.height(32.dp))
-        Text("Nomor Handphone", style = BodyBold, color = Color.Black)
-        SempatTextField(
-            value = state.noHp,
-            onValueChange = onNoHpChange,
-            placeholder = "812 3456 7890",
-            leading = "+62",
-            isError = state.noHpSalah,
-            minHeight = 60.dp,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-        )
-        if (state.noHpSalah) Text("Nomor HP belum benar, contoh: 812 3456 7890", style = kecil, color = ErrorText)
-
-        Spacer(Modifier.height(16.dp))
-        Text("Password", style = BodyBold, color = Color.Black)
-        SempatTextField(
-            value = state.password,
-            onValueChange = onPasswordChange,
-            placeholder = "Ketik password",
-            isPassword = true,
-            isError = state.passwordKosong,
-            minHeight = 60.dp,
-        )
-        if (state.passwordKosong) Text("Password wajib diisi", style = kecil, color = ErrorText)
-
-        Spacer(Modifier.height(16.dp))
-        InfoBox(R.drawable.ic_shield_check, "Cukup masuk sekali di HP ini. Setelah itu aplikasi langsung terbuka tanpa masuk lagi.")
-        if (state.pesanError != null) {
-            Spacer(Modifier.height(16.dp))
-            ErrorBox(title = "Gagal masuk.", message = state.pesanError)
-        }
-
-        Spacer(Modifier.weight(1f))
-        PrimaryButton(
-            text = if (state.sedangProses) "Memeriksa..." else "Masuk",
-            onClick = onMasuk,
-            enabled = !state.sedangProses,
-        )
-        Spacer(Modifier.height(12.dp))
-        SecondaryButton(text = "Masuk pakai kode OTP", onClick = onMasukOtp, enabled = !state.sedangProses)
-        Spacer(Modifier.height(12.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("Belum Punya Akun?", style = Body, color = Ink)
-            Text(
-                "Daftar",
-                style = BodyBold,
-                color = Primary,
-                modifier = Modifier
-                    .heightIn(min = 44.dp)
-                    .clickable(role = Role.Button, onClick = onDaftarClick)
-                    .padding(vertical = 10.dp),
-            )
-        }
-        Spacer(Modifier.height(20.dp))
     }
 }
 

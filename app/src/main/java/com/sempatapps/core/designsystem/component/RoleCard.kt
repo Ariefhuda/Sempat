@@ -60,7 +60,7 @@ fun RoleCard(
 
     Box(
         modifier = modifier
-            .height(185.dp)
+            .height(212.dp)
             .shadow(elevation = 4.dp, shape = CardShape, spotColor = ShadowFaint, ambientColor = ShadowFaint)
             .clip(CardShape)
             .background(containerColor)

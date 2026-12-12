@@ -8,6 +8,10 @@ plugins {
     alias(libs.plugins.hilt)
 }
 
+// Push notification butuh app/google-services.json dari Firebase Console. Kalau filenya belum ada
+// (mis. anggota tim baru, GitHub Actions), app tetap bisa di-build, hanya tanpa push.
+if (file("google-services.json").exists()) apply(plugin = "com.google.gms.google-services")
+
 android {
     namespace = "com.sempatapps"
     compileSdk {
@@ -27,7 +31,8 @@ android {
         // Ganti tanpa ubah kode: tambahkan baris ini di local.properties
         //   sempat.apiUrl=https://api.domainkamu.com/
         buildConfigField("String", "API_URL", "\"${apiUrl()}\"")
-        buildConfigField("String", "GEMINI_API_KEY", "\"${geminiApiKey()}\"")
+        // Kunci Gemini sengaja TIDAK ada di sini: isi APK bisa dibongkar siapa saja.
+        // App memanggil server (POST /ai/cek-pangan), kuncinya di environment variable server.
     }
 
     buildTypes {
@@ -102,7 +107,10 @@ dependencies {
     implementation(libs.ktor.client.okhttp)
     implementation(libs.ktor.client.content.negotiation)
     implementation(libs.ktor.serialization.kotlinx.json)
-    implementation(libs.osmdroid)
+    implementation(libs.maplibre)
+    implementation(libs.play.services.location)
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.messaging)
     implementation(libs.androidx.exifinterface)
 
     // Kamera
@@ -132,13 +140,4 @@ fun apiUrl(): String {
     return local.getProperty("sempat.apiUrl")
         ?: providers.gradleProperty("sempat.apiUrl").orNull
         ?: "http://10.0.2.2:8080/"
-}
-
-fun geminiApiKey(): String {
-    val local = Properties()
-    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use(local::load)
-    return local.getProperty("gemini.apiKey")
-        ?: local.getProperty("GEMINI_API_KEY")
-        ?: providers.gradleProperty("gemini.apiKey").orNull
-        ?: ""
 }

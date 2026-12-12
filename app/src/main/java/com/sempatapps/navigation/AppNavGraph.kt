@@ -4,7 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
 import androidx.navigation.compose.NavHost
@@ -19,7 +19,9 @@ import com.sempatapps.presentation.auth.register.FotoKtpScreen
 import com.sempatapps.presentation.auth.register.HasilKtpScreen
 import com.sempatapps.presentation.auth.register.KodeVerifikasiScreen
 import com.sempatapps.presentation.auth.register.LokasiScreen
-import com.sempatapps.presentation.auth.register.PilihAlamatScreen
+import com.sempatapps.data.location.Koordinat
+import com.sempatapps.domain.model.TitikLokasi
+import com.sempatapps.presentation.umum.PilihTitikScreen
 import com.sempatapps.presentation.auth.register.RegisterScreen
 import com.sempatapps.presentation.auth.register.RegisterViewModel
 import com.sempatapps.presentation.onboarding.OnboardingScreen
@@ -28,7 +30,7 @@ import com.sempatapps.presentation.splash.SplashViewModel
 import kotlinx.coroutines.launch
 
 @Composable
-fun AppNavGraph() {
+fun AppNavGraph(tujuan: String?, onTujuanDibuka: () -> Unit) {
     val navController = rememberNavController()
 
     NavHost(
@@ -108,10 +110,16 @@ fun AppNavGraph() {
                 )
             }
             composable<PilihAlamatRoute> { entry ->
-                PilihAlamatScreen(
-                    viewModel = entry.registerViewModel(navController),
-                    onBackClick = { navController.popBackStack() },
-                    onKonfirmasi = { navController.popBackStack() },
+                val viewModel = entry.registerViewModel(navController)
+                val awal = remember { viewModel.state.value.data.lokasi?.let { Koordinat(it.latitude, it.longitude) } }
+                PilihTitikScreen(
+                    judul = "Pilih lokasimu",
+                    awal = awal,
+                    onKembali = { navController.popBackStack() },
+                    onPilih = {
+                        viewModel.pilihLokasi(TitikLokasi(it.titik.latitude, it.titik.longitude, it.alamat.teks, it.alamat.kota))
+                        navController.popBackStack()
+                    },
                 )
             }
             composable<KodeVerifikasiRoute> { entry ->
@@ -133,16 +141,12 @@ fun AppNavGraph() {
 
         composable<HomeRoute> { entry ->
             val route = entry.toRoute<HomeRoute>()
-            // Tiap peran punya navbar dan layar sendiri (DonaturNavGraph.kt / PenerimaNavGraph.kt).
-            val keHalamanAwal = {
+            val keHalamanAwal: () -> Unit = {
                 navController.navigate(OnboardingRoute) {
                     popUpTo(navController.graph.id) { inclusive = true }
                 }
             }
-            when (route.role) {
-                HomeRole.DONOR -> DonaturApp(onKeluar = keHalamanAwal)
-                HomeRole.RECIPIENT -> PenerimaApp(onKeluar = keHalamanAwal)
-            }
+            SempatUtama(peran = route.role, tujuan = tujuan, onTujuanDibuka = onTujuanDibuka, onKeluar = keHalamanAwal)
         }
     }
 }
