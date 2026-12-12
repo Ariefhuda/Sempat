@@ -31,10 +31,11 @@ data class LokasiDto(
 data class DaftarRequest(
     val tokenVerifikasi: String,
     val peran: String,
-    val nik: String,
+    /** Kosong = daftar tanpa KTP. */
+    val nik: String = "",
     val nama: String,
-    /** dd-MM-yyyy, sama dengan format KtpData di app. */
-    val tanggalLahir: String,
+    /** dd-MM-yyyy, sama dengan format KtpData di app. Boleh kosong kalau daftar tanpa KTP. */
+    val tanggalLahir: String = "",
     val kabupatenKota: String,
     val lokasi: LokasiDto,
     val password: String,

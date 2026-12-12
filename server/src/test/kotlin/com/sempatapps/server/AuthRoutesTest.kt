@@ -139,7 +139,9 @@ class AuthRoutesTest {
         val kirim = client.postJson("/auth/otp/kirim", KirimOtpRequest("0812-3456-7890")).body<KirimOtpResponse>()
 
         assertEquals("6281234567890", terkirim.single().first)
-        assertTrue(kirim.kodeDev!! in terkirim.single().second)
+        // Kalau WhatsApp aktif, kode hanya ada di pesan WhatsApp, tidak di balasan server.
+        assertEquals(null, kirim.kodeDev)
+        assertTrue(Regex("\\d{6}").containsMatchIn(terkirim.single().second))
     }
 
     @Test
@@ -157,11 +159,15 @@ class AuthRoutesTest {
 
     @Test
     fun `masuk pakai kode OTP dapat token sesi`() = testApplication {
-        val client = siapkan()
-        client.postJson("/auth/daftar", daftarRequest(client.verifikasi("081234567890")))
+        val terkirim = mutableListOf<String>()
+        val client = siapkan { _, pesan -> terkirim.add(pesan); true }
+        fun kode() = Regex("\\d{6}").find(terkirim.last())!!.value
+        client.postJson("/auth/otp/kirim", KirimOtpRequest("081234567890"))
+        val verif = client.postJson("/auth/otp/cek", CekOtpRequest("081234567890", kode())).body<CekOtpResponse>().tokenVerifikasi
+        client.postJson("/auth/daftar", daftarRequest(verif))
 
-        val kirim = client.postJson("/auth/masuk/otp/kirim", KirimOtpRequest("081234567890")).body<KirimOtpResponse>()
-        val sesi = client.postJson("/auth/masuk/otp", CekOtpRequest("081234567890", kirim.kodeDev!!)).body<SesiResponse>()
+        client.postJson("/auth/masuk/otp/kirim", KirimOtpRequest("081234567890"))
+        val sesi = client.postJson("/auth/masuk/otp", CekOtpRequest("081234567890", kode())).body<SesiResponse>()
 
         assertEquals("DONOR", sesi.user.peran)
         assertEquals("6281234567890", sesi.user.noHp)

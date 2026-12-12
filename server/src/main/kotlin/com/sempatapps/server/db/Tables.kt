@@ -10,15 +10,18 @@ object Users : Table("users") {
     val noHp = varchar("no_hp", 20).uniqueIndex()
 
     // NIK tidak disimpan utuh. nikHash untuk cek "NIK sudah terdaftar", nikTampil untuk ditampilkan di profil.
-    val nikHash = varchar("nik_hash", 64).uniqueIndex()
-    val nikTampil = varchar("nik_tampil", 24)
+    // KTP tidak wajib (hanya mempercepat pengisian), jadi ketiganya boleh null.
+    val nikHash = varchar("nik_hash", 64).nullable().uniqueIndex()
+    val nikTampil = varchar("nik_tampil", 24).nullable()
 
     val nama = varchar("nama", 100)
-    val tanggalLahir = date("tanggal_lahir")
+    val tanggalLahir = date("tanggal_lahir").nullable()
     val kabupatenKota = varchar("kabupaten_kota", 100)
     val passwordHash = varchar("password_hash", 72)
     /** Alamat foto profil, mis. "/foto/<uuid>.jpg" (filenya di folder FOTO_DIR, lihat FotoService). null = belum ada. */
     val fotoProfil = varchar("foto_profil", 100).nullable()
+    /** true = akun contoh dari DataContoh.kt (bukan orang sungguhan), tidak pernah dikirimi WhatsApp. */
+    val contoh = bool("contoh").default(false)
     val dibuatPada = timestamp("dibuat_pada")
 
     override val primaryKey = PrimaryKey(id)
@@ -61,6 +64,8 @@ object Donasi : Table("donasi") {
     val latitude = double("latitude")
     val longitude = double("longitude")
     val batasAmbil = timestamp("batas_ambil")
+    /** Sejauh apa donasi ini ditawarkan ke penerima. Dipilih donatur: 1, 3, 5, atau 10 km. */
+    val radiusKm = integer("radius_km").default(10)
     val status = varchar("status", 16).index()
     val dibuatPada = timestamp("dibuat_pada")
     val diperbaruiPada = timestamp("diperbarui_pada")
@@ -88,9 +93,47 @@ object Notifikasi : Table("notifikasi") {
     val judul = varchar("judul", 100)
     val pesan = varchar("pesan", 255)
     val dibaca = bool("dibaca").default(false)
+    /** Layar yang dibuka waktu notifikasi ditekan, mis. "donasi:<id>" atau "pengajuan:<id>". */
+    val tujuan = varchar("tujuan", 80).nullable()
     val dibuatPada = timestamp("dibuat_pada")
 
     override val primaryKey = PrimaryKey(id)
+}
+
+/** Chat antara donatur dan penerima, satu percakapan per pengajuan yang sudah disetujui. */
+object Pesan : Table("pesan") {
+    val id = uuid("id")
+    val pengajuanId = uuid("pengajuan_id").references(Pengajuan.id).index()
+    val pengirimId = uuid("pengirim_id").references(Users.id)
+    val isi = varchar("isi", 1000)
+    val dibaca = bool("dibaca").default(false)
+    val dibuatPada = timestamp("dibuat_pada")
+
+    override val primaryKey = PrimaryKey(id)
+}
+
+/**
+ * "Saya sedang butuh pangan" dari penerima. Hanya penerima yang menyalakan ini
+ * yang terlihat di peta Sekitar milik donatur.
+ */
+object Kebutuhan : Table("kebutuhan") {
+    val userId = uuid("user_id").references(Users.id)
+    val kategori = varchar("kategori", 50)
+    val jumlahOrang = integer("jumlah_orang")
+    val keterangan = varchar("keterangan", 300).default("")
+    val aktif = bool("aktif").default(true)
+    val diperbaruiPada = timestamp("diperbarui_pada")
+
+    override val primaryKey = PrimaryKey(userId)
+}
+
+/** Token Firebase tiap HP yang sedang masuk, untuk push notification. */
+object Perangkat : Table("perangkat") {
+    val token = varchar("token", 512)
+    val userId = uuid("user_id").references(Users.id).index()
+    val diperbaruiPada = timestamp("diperbarui_pada")
+
+    override val primaryKey = PrimaryKey(token)
 }
 
 object StatusDonasi {
@@ -107,7 +150,9 @@ object StatusPengajuan {
     const val DITERIMA = "DITERIMA"     // penerima konfirmasi sudah menerima pangan
     const val DIBATALKAN = "DIBATALKAN"
     val AKTIF = listOf(MENUNGGU, DISETUJUI)
+    /** Alamat tepat, nomor HP, dan chat baru terbuka di status ini. */
+    val TERHUBUNG = listOf(DISETUJUI, DITERIMA)
 }
 
 /** Urutan penting: tabel yang direferensikan dibuat lebih dulu. */
-val SEMUA_TABEL = arrayOf(Users, Lokasi, KodeOtp, Donasi, Pengajuan, Notifikasi)
+val SEMUA_TABEL = arrayOf(Users, Lokasi, KodeOtp, Donasi, Pengajuan, Notifikasi, Pesan, Kebutuhan, Perangkat)

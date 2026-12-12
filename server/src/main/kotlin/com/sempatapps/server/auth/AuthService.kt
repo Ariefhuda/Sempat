@@ -7,6 +7,7 @@ import org.jetbrains.exposed.exceptions.ExposedSQLException
 import org.jetbrains.exposed.sql.Database
 import org.jetbrains.exposed.sql.ResultRow
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
+import org.jetbrains.exposed.sql.and
 import org.jetbrains.exposed.sql.deleteWhere
 import org.jetbrains.exposed.sql.insert
 import org.jetbrains.exposed.sql.selectAll
@@ -18,7 +19,9 @@ import org.slf4j.LoggerFactory
 import java.security.SecureRandom
 import java.time.Clock
 import java.time.Duration
+import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
@@ -52,7 +55,11 @@ class AuthService(
     fun kirimOtpMasuk(request: KirimOtpRequest): KirimOtpResponse {
         val noHp = normalisasiNoHp(request.noHp)
         if (!sudahTerdaftar(noHp)) throw ApiException(404, "Nomor HP belum terdaftar. Daftar dulu, ya.")
-        return buatDanKirimKode(noHp)
+        // Akun contoh memakai nomor yang tidak ada orangnya, jadi tidak ada yang bisa menerima kodenya.
+        if (akunContoh(noHp)) throw ApiException(403, "Akun contoh hanya bisa masuk dengan password.")
+        // Kode masuk TIDAK pernah ikut di balasan, walau mode uji: kalau ikut, siapa pun yang tahu
+        // nomor HP seseorang bisa masuk ke akunnya.
+        return buatDanKirimKode(noHp).copy(kodeDev = null)
     }
 
     fun masukPakaiOtp(request: CekOtpRequest): SesiResponse {
@@ -65,6 +72,19 @@ class AuthService(
     private fun sudahTerdaftar(noHp: String): Boolean =
         transaction(db) { Users.selectAll().where { Users.noHp eq noHp }.any() }
 
+    private fun akunContoh(noHp: String): Boolean =
+        transaction(db) { Users.selectAll().where { (Users.noHp eq noHp) and (Users.contoh eq true) }.any() }
+
+    private val kirimanPerNomor = ConcurrentHashMap<String, List<Instant>>()
+
+    /** Maksimal [MAKS_KIRIM_PER_JAM] kode per nomor per jam: menahan tebak-tebakan kode dan tagihan WhatsApp. */
+    private fun cekBatasKirim(noHp: String) {
+        val batas = clock.instant() - Duration.ofHours(1)
+        kirimanPerNomor.entries.removeIf { (_, waktu) -> waktu.all { it < batas } }
+        val baru = kirimanPerNomor.compute(noHp) { _, lama -> lama.orEmpty().filter { it >= batas } + clock.instant() }
+        if (baru!!.size > MAKS_KIRIM_PER_JAM) throw ApiException(429, "Terlalu sering minta kode. Coba lagi 1 jam lagi.")
+    }
+
     /** Buat kode 6 angka, simpan hash-nya, lalu kirim ke WhatsApp (atau log kalau WhatsApp belum dipasang). */
     private fun buatDanKirimKode(noHp: String): KirimOtpResponse {
         val sekarang = clock.instant()
@@ -74,6 +94,7 @@ class AuthService(
                 throw ApiException(429, "Tunggu sebentar sebelum kirim ulang kode")
             }
 
+            cekBatasKirim(noHp)
             val kode = (0 until 6).joinToString("") { random.nextInt(10).toString() }
             KodeOtp.upsert {
                 it[KodeOtp.noHp] = noHp
@@ -86,6 +107,8 @@ class AuthService(
         }
 
         if (kirimWhatsApp == null) {
+            // Kode hanya dicetak di mode uji, supaya log server sungguhan tidak berisi kode.
+            if (!otpDevMode) throw ApiException(503, "Pengiriman kode WhatsApp belum aktif. Coba lagi nanti.")
             log.info("Kode OTP untuk {}: {}", noHp, kode)
         } else {
             val pesan = "Kode verifikasi SEMPAT kamu: $kode\n\n" +
@@ -100,7 +123,7 @@ class AuthService(
         return KirimOtpResponse(
             berlakuDetik = UMUR_KODE.seconds.toInt(),
             kirimUlangDetik = JEDA_KIRIM_ULANG.seconds.toInt(),
-            kodeDev = kode.takeIf { otpDevMode },
+            kodeDev = kode.takeIf { otpDevMode && kirimWhatsApp == null },
         )
     }
 
@@ -130,21 +153,21 @@ class AuthService(
         val noHp = tokens.cekTokenVerifikasi(request.tokenVerifikasi)
             ?: throw ApiException(401, "Verifikasi nomor HP sudah kedaluwarsa. Ulangi kirim kode.")
         if (request.peran !in PERAN) throw ApiException(400, "Peran tidak dikenal")
-        val nik = validasiNik(request.nik)
+        val nik = request.nik.takeIf { it.isNotBlank() }?.let(::validasiNik)
         val nama = request.nama.trim().ifEmpty { throw ApiException(400, "Nama wajib diisi") }
         val kota = request.kabupatenKota.trim().ifEmpty { throw ApiException(400, "Kota wajib diisi") }
-        val tanggalLahir = parseTanggalLahir(request.tanggalLahir)
+        val tanggalLahir = request.tanggalLahir.takeIf { it.isNotBlank() }?.let(::parseTanggalLahir)
         validasiPassword(request.password)
         val lokasi = request.lokasi
         if (lokasi.latitude !in -90.0..90.0 || lokasi.longitude !in -180.0..180.0) {
             throw ApiException(400, "Lokasi tidak valid")
         }
 
-        val nikHash = hashNik(nik)
+        val nikHash = nik?.let(::hashNik)
         val id = UUID.randomUUID()
         try {
             transaction(db) {
-                if (Users.selectAll().where { Users.nikHash eq nikHash }.any()) {
+                if (nikHash != null && Users.selectAll().where { Users.nikHash eq nikHash }.any()) {
                     throw ApiException(409, "NIK ini sudah terdaftar")
                 }
                 if (Users.selectAll().where { Users.noHp eq noHp }.any()) {
@@ -155,7 +178,7 @@ class AuthService(
                     it[peran] = request.peran
                     it[Users.noHp] = noHp
                     it[Users.nikHash] = nikHash
-                    it[nikTampil] = samarkanNik(nik)
+                    it[nikTampil] = nik?.let(::samarkanNik)
                     it[Users.nama] = nama
                     it[Users.tanggalLahir] = tanggalLahir
                     it[kabupatenKota] = kota
@@ -211,6 +234,7 @@ class AuthService(
         private val UMUR_KODE = Duration.ofMinutes(5)
         private val JEDA_KIRIM_ULANG = Duration.ofSeconds(60)
         private const val MAKS_SALAH = 5
+        private const val MAKS_KIRIM_PER_JAM = 6
         private const val SALAH_MASUK = "Nomor HP atau password salah"
         private val HASH_PALSU = BCrypt.hashpw("tidak-dipakai", BCrypt.gensalt())
     }

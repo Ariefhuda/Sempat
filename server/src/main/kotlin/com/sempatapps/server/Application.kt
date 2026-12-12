@@ -1,5 +1,6 @@
 package com.sempatapps.server
 
+import com.sempatapps.server.ai.CekPangan
 import com.sempatapps.server.auth.ApiException
 import com.sempatapps.server.auth.AuthService
 import com.sempatapps.server.auth.CekOtpRequest
@@ -13,6 +14,9 @@ import com.sempatapps.server.auth.MasukRequest
 import com.sempatapps.server.auth.TokenService
 import com.sempatapps.server.auth.pasangAuth
 import com.sempatapps.server.auth.pengguna
+import com.sempatapps.server.chat.ChatService
+import com.sempatapps.server.chat.KirimPesanRequest
+import com.sempatapps.server.contoh.DataContoh
 import com.sempatapps.server.db.connectDatabase
 import com.sempatapps.server.donasi.AjukanRequest
 import com.sempatapps.server.donasi.BuatDonasiRequest
@@ -20,6 +24,12 @@ import com.sempatapps.server.donasi.DonasiService
 import com.sempatapps.server.notifikasi.NotifikasiService
 import com.sempatapps.server.profil.ProfilService
 import com.sempatapps.server.foto.FotoService
+import com.sempatapps.server.push.Fcm
+import com.sempatapps.server.push.PerangkatRequest
+import com.sempatapps.server.push.PerangkatService
+import com.sempatapps.server.push.Push
+import com.sempatapps.server.sekitar.KebutuhanDto
+import com.sempatapps.server.sekitar.SekitarService
 import io.ktor.http.HttpHeaders
 import io.ktor.server.request.contentLength
 import io.ktor.server.request.receiveChannel
@@ -28,6 +38,8 @@ import io.ktor.server.response.respondFile
 import io.ktor.server.routing.delete
 import io.ktor.utils.io.readRemaining
 import kotlinx.io.readByteArray
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import java.io.File
 import io.ktor.server.auth.authenticate
@@ -64,8 +76,17 @@ fun main() {
     }
     val auth = AuthService(db, tokens, config.nikSecret, config.otpDevMode, fonnte?.let { it::kirim })
 
+    config.firebaseServiceAccount?.let { isi ->
+        runCatching { Fcm.dariServiceAccount(db, isi) }
+            .onSuccess { Push.pengirim = it }
+            // Isi pesan errornya bisa memuat potongan kunci, jadi yang dicetak jenisnya saja.
+            .onFailure { println("PERINGATAN: FIREBASE_SERVICE_ACCOUNT tidak bisa dibaca (${it.javaClass.simpleName}), push dimatikan.") }
+    }
+    val fotoDir = File(config.fotoDir)
+    if (config.dataContoh) DataContoh(db, FotoService(fotoDir), config.contohPassword).jaga()
+
     embeddedServer(Netty, port = config.port, host = "0.0.0.0") {
-        module(Layanan.buat(db, tokens, auth, File(config.fotoDir)))
+        module(Layanan.buat(db, tokens, auth, fotoDir, CekPangan(config.geminiApiKey)))
     }.start(wait = true)
 }
 
@@ -77,6 +98,10 @@ class Layanan(
     val donasi: DonasiService,
     val notifikasi: NotifikasiService,
     val foto: FotoService,
+    val chat: ChatService,
+    val sekitar: SekitarService,
+    val perangkat: PerangkatService,
+    val cekPangan: CekPangan,
 ) {
     companion object {
         fun buat(
@@ -84,7 +109,11 @@ class Layanan(
             tokens: TokenService,
             auth: AuthService,
             fotoDir: File = File(System.getProperty("java.io.tmpdir"), "sempat-foto"),
-        ) = Layanan(tokens, auth, ProfilService(db), DonasiService(db), NotifikasiService(db), FotoService(fotoDir))
+            cekPangan: CekPangan = CekPangan(kunci = null),
+        ) = Layanan(
+            tokens, auth, ProfilService(db), DonasiService(db), NotifikasiService(db), FotoService(fotoDir),
+            ChatService(db), SekitarService(db), PerangkatService(db), cekPangan,
+        )
     }
 }
 
@@ -156,6 +185,62 @@ fun Application.module(layanan: Layanan) {
                 delete("/foto") {
                     call.respond(layanan.profil.hapusFoto(call.pengguna().id, layanan.foto))
                 }
+                // Token Firebase HP ini, untuk push notification. Dihapus waktu keluar akun.
+                put("/perangkat") {
+                    layanan.perangkat.daftarkan(call.pengguna().id, call.receive<PerangkatRequest>().token)
+                    call.respond(HttpStatusCode.NoContent)
+                }
+                delete("/perangkat") {
+                    layanan.perangkat.hapus(call.pengguna().id, call.receive<PerangkatRequest>().token)
+                    call.respond(HttpStatusCode.NoContent)
+                }
+                // Penerima: "saya sedang butuh pangan". 204 = belum pernah diisi.
+                get("/kebutuhan") {
+                    val isi = layanan.sekitar.kebutuhan(call.pengguna().id)
+                    if (isi == null) call.respond(HttpStatusCode.NoContent) else call.respond(isi)
+                }
+                put("/kebutuhan") {
+                    call.respond(layanan.sekitar.ubahKebutuhan(call.pengguna(), call.receive<KebutuhanDto>()))
+                }
+            }
+
+            // Orang di sekitar untuk peta: nama, foto profil, jarak, dan titik perkiraan.
+            get("/sekitar") {
+                val q = call.request.queryParameters
+                val radius = q["radiusKm"]?.toDoubleOrNull()?.coerceIn(0.5, 25.0) ?: 5.0
+                call.respond(layanan.sekitar.orang(call.pengguna(), q["lat"]?.toDoubleOrNull(), q["lng"]?.toDoubleOrNull(), radius))
+            }
+
+            // Saran AI dari foto pangan. Body = isi foto mentah, ?nama= dan ?kategori= membantu AI.
+            post("/ai/cek-pangan") {
+                val p = call.pengguna()
+                p.wajibDonatur()
+                val foto = call.terimaFoto()
+                val jenis = when (FotoService.jenis(foto)) {
+                    "jpg" -> "image/jpeg"
+                    "png" -> "image/png"
+                    "webp" -> "image/webp"
+                    else -> throw ApiException(415, "Format foto harus JPG, PNG, atau WEBP")
+                }
+                val q = call.request.queryParameters
+                // Menunggu Gemini bisa belasan detik, jadi jangan di thread yang melayani request lain.
+                call.respond(
+                    withContext(Dispatchers.IO) {
+                        layanan.cekPangan.cek(p.id, foto, jenis, q["nama"].orEmpty(), q["kategori"].orEmpty())
+                    },
+                )
+            }
+
+            // Chat donatur dan penerima. {id} = id pengajuan yang sudah disetujui.
+            route("/chat") {
+                get { call.respond(layanan.chat.daftar(call.pengguna())) }
+                get("/{id}") { call.respond(layanan.chat.buka(call.pengguna(), call.idParam())) }
+                post("/{id}") {
+                    call.respond(
+                        HttpStatusCode.Created,
+                        layanan.chat.kirim(call.pengguna(), call.idParam(), call.receive<KirimPesanRequest>().isi),
+                    )
+                }
             }
 
             // Unggah foto umum (foto pangan donasi, bukti pengajuan). Balasan: {"url": "/foto/<uuid>.jpg"},
@@ -183,7 +268,7 @@ fun Application.module(layanan: Layanan) {
                     call.respond(layanan.donasi.milikSaya(call.pengguna(), status))
                 }
                 get("/saya/ringkasan") { call.respond(layanan.donasi.ringkasan(call.pengguna())) }
-                get("/{id}") { call.respond(layanan.donasi.detail(call.idParam())) }
+                get("/{id}") { call.respond(layanan.donasi.detail(call.pengguna(), call.idParam())) }
                 post("/{id}/batal") { call.respond(layanan.donasi.batalkanDonasi(call.pengguna(), call.idParam())) }
                 get("/{id}/pengajuan") {
                     call.respond(layanan.donasi.pengajuanUntukDonasi(call.pengguna(), call.idParam()))
@@ -198,6 +283,7 @@ fun Application.module(layanan: Layanan) {
 
             route("/pengajuan") {
                 get("/saya") { call.respond(layanan.donasi.pengajuanSaya(call.pengguna())) }
+                get("/{id}") { call.respond(layanan.donasi.pengajuan(call.pengguna(), call.idParam())) }
                 post("/{id}/setujui") { call.respond(layanan.donasi.setujui(call.pengguna(), call.idParam())) }
                 post("/{id}/tolak") { call.respond(layanan.donasi.tolak(call.pengguna(), call.idParam())) }
                 post("/{id}/diterima") { call.respond(layanan.donasi.konfirmasiDiterima(call.pengguna(), call.idParam())) }

@@ -2,6 +2,8 @@ package com.sempatapps.server.notifikasi
 
 import com.sempatapps.server.auth.ApiException
 import com.sempatapps.server.db.Notifikasi
+import com.sempatapps.server.push.IsiPush
+import com.sempatapps.server.push.Push
 import kotlinx.serialization.Serializable
 import org.jetbrains.exposed.sql.Database
 import org.jetbrains.exposed.sql.SortOrder
@@ -21,17 +23,24 @@ data class NotifikasiDto(
     val dibaca: Boolean,
     /** ISO-8601 UTC, mis. 2026-11-22T05:00:00Z */
     val dibuatPada: String,
+    /** Layar yang dibuka waktu ditekan: "donasi:<id>" atau "pengajuan:<id>". */
+    val tujuan: String? = null,
 )
 
-/** Panggil dari dalam transaction yang sedang berjalan, supaya ikut batal kalau transaksinya gagal. */
-fun tambahNotifikasi(userId: UUID, judul: String, pesan: String, waktu: Instant) {
+/**
+ * Simpan notifikasi, lalu kirim push ke HP-nya setelah transaksi berhasil.
+ * Panggil dari dalam transaction yang sedang berjalan, supaya ikut batal kalau transaksinya gagal.
+ */
+fun tambahNotifikasi(userId: UUID, judul: String, pesan: String, waktu: Instant, tujuan: String? = null) {
     Notifikasi.insert {
         it[id] = UUID.randomUUID()
         it[Notifikasi.userId] = userId
         it[Notifikasi.judul] = judul.take(100)
         it[Notifikasi.pesan] = pesan.take(255)
         it[dibuatPada] = waktu
+        it[Notifikasi.tujuan] = tujuan
     }
+    Push.setelahTersimpan(userId, IsiPush(judul, pesan, tujuan))
 }
 
 class NotifikasiService(private val db: Database) {
@@ -48,6 +57,7 @@ class NotifikasiService(private val db: Database) {
                     pesan = it[Notifikasi.pesan],
                     dibaca = it[Notifikasi.dibaca],
                     dibuatPada = it[Notifikasi.dibuatPada].toString(),
+                    tujuan = it[Notifikasi.tujuan],
                 )
             }
     }

@@ -11,6 +11,7 @@ import org.jetbrains.exposed.sql.transactions.transaction
 import org.jetbrains.exposed.sql.update
 import org.jetbrains.exposed.sql.upsert
 import com.sempatapps.server.foto.FotoService
+import com.sempatapps.server.sekitar.rapikanNama
 import java.time.format.DateTimeFormatter
 import java.util.UUID
 
@@ -20,9 +21,9 @@ data class ProfilDto(
     val peran: String,
     val nama: String,
     val noHp: String,
-    /** NIK tersamar, mis. "1271 •••• •••• 0001". NIK utuh tidak pernah disimpan. */
+    /** NIK tersamar, mis. "1271 •••• •••• 0001". NIK utuh tidak pernah disimpan. Kosong = daftar tanpa KTP. */
     val nik: String,
-    /** dd-MM-yyyy */
+    /** dd-MM-yyyy, kosong kalau tidak diisi. */
     val tanggalLahir: String,
     val kabupatenKota: String,
     val lokasi: LokasiDto?,
@@ -38,11 +39,11 @@ class ProfilService(private val db: Database) {
         ProfilDto(
             id = userId.toString(),
             peran = u[Users.peran],
-            nama = u[Users.nama],
+            nama = u[Users.nama].rapikanNama(),
             noHp = u[Users.noHp],
-            nik = u[Users.nikTampil],
-            tanggalLahir = u[Users.tanggalLahir].format(FORMAT_TANGGAL),
-            kabupatenKota = u[Users.kabupatenKota],
+            nik = u[Users.nikTampil].orEmpty(),
+            tanggalLahir = u[Users.tanggalLahir]?.format(FORMAT_TANGGAL).orEmpty(),
+            kabupatenKota = u[Users.kabupatenKota].rapikanNama(),
             lokasi = lokasi(userId),
             fotoUrl = u[Users.fotoProfil],
         )

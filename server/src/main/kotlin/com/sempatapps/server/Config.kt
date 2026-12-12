@@ -18,6 +18,14 @@ data class Config(
     val fonnteToken: String?,
     /** Folder penyimpanan foto (profil, pangan, bukti). Di Docker: volume foto-data. */
     val fotoDir: String,
+    /** Kunci Gemini untuk saran kondisi pangan. Kosong = tombol cek AI menjawab "sedang tidak tersedia". */
+    val geminiApiKey: String?,
+    /** JSON service account Firebase (mentah atau base64) untuk push notification. Kosong = tanpa push. */
+    val firebaseServiceAccount: String?,
+    /** true = isi database dengan akun contoh (sekali saja). Lihat contoh/DataContoh.kt. */
+    val dataContoh: Boolean,
+    /** Password semua akun contoh. Kosong = akun contoh tidak bisa dimasuki siapa pun. */
+    val contohPassword: String?,
 ) {
     companion object {
         fun fromEnv(): Config = Config(
@@ -28,9 +36,15 @@ data class Config(
             jwtSecret = env("JWT_SECRET"),
             nikSecret = env("NIK_SECRET"),
             otpDevMode = env("OTP_DEV_MODE", "false").toBoolean(),
-            fonnteToken = System.getenv("FONNTE_TOKEN")?.takeIf { it.isNotBlank() },
+            fonnteToken = envOpsional("FONNTE_TOKEN"),
             fotoDir = env("FOTO_DIR", "data/foto"),
+            geminiApiKey = envOpsional("GEMINI_API_KEY"),
+            firebaseServiceAccount = envOpsional("FIREBASE_SERVICE_ACCOUNT"),
+            dataContoh = env("DATA_CONTOH", "false").toBoolean(),
+            contohPassword = envOpsional("CONTOH_PASSWORD"),
         )
+
+        private fun envOpsional(name: String): String? = System.getenv(name)?.trim()?.takeIf { it.isNotEmpty() }
 
         private fun env(name: String, default: String? = null): String =
             System.getenv(name)?.takeIf { it.isNotBlank() }
