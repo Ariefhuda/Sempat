@@ -19,7 +19,8 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.sempatapps"
+        // Harus sama dengan package di google-services.json (Firebase). Nama paket kodenya tetap com.sempatapps.
+        applicationId = "com.sempat"
         minSdk = 27
         targetSdk = 37
         versionCode = 1
