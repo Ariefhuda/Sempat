@@ -1,5 +1,6 @@
 package com.sempatapps.presentation.donatur
 
+import com.sempatapps.core.designsystem.ErrorText
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.IntrinsicSize
 import android.app.TimePickerDialog
@@ -235,6 +236,9 @@ private fun LangkahPangan(isi: IsianDonasi, vm: BagikanViewModel) {
             }
         }
         isi.perkiraanBerat?.let { Text(it, style = Caption) }
+        if (isi.jumlah.isNotEmpty() && isi.beratGram == null) {
+            Text("Isi angka antara 1 dan 1000, contoh: 10", style = Caption, color = ErrorText)
+        }
     }
 }
 

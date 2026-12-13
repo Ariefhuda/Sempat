@@ -3,6 +3,8 @@ FROM eclipse-temurin:21-jdk AS build
 WORKDIR /src
 COPY gradlew settings.gradle.kts build.gradle.kts ./
 COPY gradle ./gradle
+# Kalau diunggah dari Windows: buang akhir baris CRLF dan kembalikan izin eksekusinya
+RUN sed -i "s/\r$//" gradlew && chmod +x gradlew
 # Download dependency dulu supaya di-cache Docker (tidak diulang kalau cuma kode yang berubah)
 RUN ./gradlew --no-daemon dependencies > /dev/null
 COPY src ./src

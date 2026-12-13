@@ -1,5 +1,6 @@
 package com.sempatapps.presentation.auth.login
 
+import com.sempatapps.core.designsystem.component.KolomNoHp
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.verticalScroll
@@ -29,7 +30,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -149,17 +149,7 @@ private fun LoginContent(
                 Text("Masuk pakai nomor HP dan password. Lupa password? Pakai kode OTP saja.", style = Body, color = Muted)
 
                 Spacer(Modifier.height(32.dp))
-                Text("Nomor HP", style = BodyBold, color = Color.Black)
-                SempatTextField(
-                    value = state.noHp,
-                    onValueChange = onNoHpChange,
-                    placeholder = "812 3456 7890",
-                    leading = "+62",
-                    isError = state.noHpSalah,
-                    minHeight = 60.dp,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                )
-                if (state.noHpSalah) Text("Nomor HP belum benar, contoh: 812 3456 7890", style = kecil, color = ErrorText)
+                KolomNoHp(state.noHp, onNoHpChange, cekIsian = state.cekIsian)
 
                 Spacer(Modifier.height(16.dp))
                 Text("Password", style = BodyBold, color = Color.Black)

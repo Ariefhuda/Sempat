@@ -1,5 +1,6 @@
 package com.sempatapps.presentation.auth.login
 
+import com.sempatapps.domain.model.rapikanNoHp
 import android.os.SystemClock
 import android.util.Log
 import androidx.lifecycle.ViewModel
@@ -34,7 +35,6 @@ data class LoginState(
     /** Terisi setelah berhasil masuk: tampilkan pop-up, lalu ke beranda sesuai peran ini. */
     val berhasilSebagai: HomeRole? = null,
 ) {
-    val noHpSalah get() = cekIsian && !noHpValid(noHp)
     val passwordKosong get() = cekPassword && password.isEmpty()
 }
 
@@ -46,7 +46,15 @@ class LoginViewModel @Inject constructor(
     private val _state = MutableStateFlow(LoginState())
     val state = _state.asStateFlow()
 
-    fun ubahNoHp(noHp: String) = _state.update { it.copy(noHp = noHp.filter { c -> c.isDigit() }.take(15), pesanError = null) }
+    init {
+        // Nomor terakhir di HP ini langsung terisi; orangnya tinggal mengetik password.
+        viewModelScope.launch {
+            val terakhir = rapikanNoHp(authRepository.noHpTerakhir())
+            _state.update { if (it.noHp.isEmpty()) it.copy(noHp = terakhir) else it }
+        }
+    }
+
+    fun ubahNoHp(noHp: String) = _state.update { it.copy(noHp = rapikanNoHp(noHp), pesanError = null) }
 
     fun ubahPassword(password: String) = _state.update { it.copy(password = password, pesanError = null) }
 

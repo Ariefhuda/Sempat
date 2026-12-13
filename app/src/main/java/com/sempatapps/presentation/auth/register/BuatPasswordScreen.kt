@@ -1,5 +1,8 @@
 package com.sempatapps.presentation.auth.register
 
+import com.sempatapps.core.designsystem.PrimaryDark
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.imePadding
@@ -52,17 +55,26 @@ fun BuatPasswordScreen(
     var cekIsian by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) { viewModel.hapusError() }
 
+    // Langsung ditunjukkan sambil mengetik, tidak menunggu tombol Simpan.
+    val kurang = 8 - password.length
     val salahPassword = when {
-        !cekIsian -> null
-        password.length < 8 -> "Password minimal 8 huruf atau angka"
-        ulangi != password -> "Password yang diulang belum sama"
+        password.isEmpty() -> if (cekIsian) "Isi password dulu" else null
+        kurang > 0 -> "Kurang $kurang huruf atau angka lagi"
         else -> null
+    }
+    val salahUlangi = when {
+        kurang > 0 -> null
+        ulangi.isEmpty() -> if (cekIsian) "Ketik lagi passwordnya" else null
+        ulangi == password -> null
+        !cekIsian && password.startsWith(ulangi) -> null
+        else -> "Belum sama dengan password di atas"
     }
 
     BuatPasswordContent(
         password = password,
         ulangi = ulangi,
         salahPassword = salahPassword,
+        salahUlangi = salahUlangi,
         pesanError = state.pesanError,
         sedangProses = state.sedangProses,
         onPasswordChange = { password = it },
@@ -92,6 +104,7 @@ private fun BuatPasswordContent(
     password: String,
     ulangi: String,
     salahPassword: String?,
+    salahUlangi: String?,
     pesanError: String?,
     sedangProses: Boolean,
     onPasswordChange: (String) -> Unit,
@@ -123,9 +136,11 @@ private fun BuatPasswordContent(
                 onValueChange = onPasswordChange,
                 placeholder = "Minimal 8 huruf atau angka",
                 isPassword = true,
-                isError = salahPassword != null && password.length < 8,
+                isError = salahPassword != null,
                 minHeight = 60.dp,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
             )
+            PesanKolom(salahPassword, beres = if (password.length >= 8) "Panjangnya sudah cukup" else null)
             Spacer(Modifier.height(16.dp))
             Text("Ulangi password", style = BodyBold, color = Color.Black)
             SempatTextField(
@@ -133,12 +148,12 @@ private fun BuatPasswordContent(
                 onValueChange = onUlangiChange,
                 placeholder = "Ketik lagi password yang sama",
                 isPassword = true,
-                isError = salahPassword != null && password.length >= 8,
+                isError = salahUlangi != null,
                 minHeight = 60.dp,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                onSelesai = onSimpan,
             )
-            if (salahPassword != null) {
-                Text(salahPassword, style = Caption, color = ErrorText, modifier = Modifier.padding(top = 4.dp))
-            }
+            PesanKolom(salahUlangi, beres = if (password.length >= 8 && ulangi == password) "Sudah sama" else null)
             Spacer(Modifier.height(16.dp))
             InfoBox(R.drawable.ic_shield_check, "Setelah daftar, kamu langsung masuk dan tidak perlu masuk lagi di HP ini.")
             if (pesanError != null) {
@@ -157,6 +172,13 @@ private fun BuatPasswordContent(
     }
 }
 
+/** Pesan di bawah kolom: merah kalau salah, hijau kalau sudah [beres]. */
+@Composable
+private fun PesanKolom(salah: String?, beres: String?) {
+    val teks = salah ?: beres ?: return
+    Text(teks, style = Caption, color = if (salah != null) ErrorText else PrimaryDark, modifier = Modifier.padding(top = 4.dp))
+}
+
 @Preview(widthDp = 402, heightDp = 874)
 @Composable
 private fun BuatPasswordPreview() {
@@ -164,6 +186,7 @@ private fun BuatPasswordPreview() {
         password = "",
         ulangi = "",
         salahPassword = null,
+        salahUlangi = null,
         pesanError = null,
         sedangProses = false,
         onPasswordChange = {},

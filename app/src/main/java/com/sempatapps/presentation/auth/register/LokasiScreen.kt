@@ -51,6 +51,7 @@ fun LokasiScreen(
     onBackClick: () -> Unit,
     onPilihDiPeta: () -> Unit,
     onKodeTerkirim: () -> Unit,
+    onMasuk: () -> Unit,
 ) {
     val context = LocalContext.current
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -134,5 +135,8 @@ fun LokasiScreen(
             )
         }
         state.pesanError?.let { item { ErrorBox(title = "Belum berhasil", message = it) } }
+        if (state.nomorSudahTerdaftar) {
+            item { SecondaryButton("Masuk pakai nomor ini", { viewModel.masukPakaiNomorIni(onMasuk) }) }
+        }
     }
 }

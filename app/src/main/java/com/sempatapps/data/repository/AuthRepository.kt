@@ -26,6 +26,11 @@ interface AuthRepository {
     /** Masuk dengan nomor HP + password, lalu simpan sesinya di HP. @return peran akun. */
     suspend fun masuk(noHp: String, password: String): HomeRole
 
+    /** Nomor HP yang terakhir dipakai di HP ini; kosong kalau belum pernah. */
+    suspend fun noHpTerakhir(): String
+
+    suspend fun ingatNoHp(noHp: String)
+
     /** Minta kode OTP untuk masuk (nomor HP harus sudah terdaftar). */
     suspend fun kirimOtpMasuk(noHp: String): OtpTerkirim
 
@@ -62,11 +67,11 @@ class ApiAuthRepository @Inject constructor(
                 password = password,
             ),
         )
-        sessionStore.simpan(Sesi(sesi.token, data.peran, sesi.user.nama))
+        sessionStore.simpan(Sesi(sesi.token, data.peran, sesi.user.nama), data.noHp)
     }
 
     override suspend fun masuk(noHp: String, password: String): HomeRole =
-        simpanSesi(api.masuk(noHp, password))
+        simpanSesi(api.masuk(noHp, password), noHp)
 
     override suspend fun kirimOtpMasuk(noHp: String): OtpTerkirim {
         val response = api.kirimOtpMasuk(noHp)
@@ -74,12 +79,16 @@ class ApiAuthRepository @Inject constructor(
     }
 
     override suspend fun masukPakaiOtp(noHp: String, kode: String): HomeRole =
-        simpanSesi(api.masukPakaiOtp(noHp, kode))
+        simpanSesi(api.masukPakaiOtp(noHp, kode), noHp)
 
-    private suspend fun simpanSesi(sesi: SesiResponse): HomeRole {
+    override suspend fun noHpTerakhir(): String = sessionStore.noHpTerakhir()
+
+    override suspend fun ingatNoHp(noHp: String) = sessionStore.ingatNoHp(noHp)
+
+    private suspend fun simpanSesi(sesi: SesiResponse, noHp: String): HomeRole {
         val peran = runCatching { HomeRole.valueOf(sesi.user.peran) }.getOrNull()
             ?: throw ApiException("Peran akun tidak dikenal. Hubungi admin.")
-        sessionStore.simpan(Sesi(sesi.token, peran, sesi.user.nama))
+        sessionStore.simpan(Sesi(sesi.token, peran, sesi.user.nama), noHp)
         return peran
     }
 }

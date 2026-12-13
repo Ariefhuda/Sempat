@@ -1,5 +1,7 @@
 package com.sempatapps.presentation.auth.register
 
+import com.sempatapps.domain.model.rapikanNoHp
+import com.sempatapps.domain.model.rapikanTanggal
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.SystemClock
@@ -45,6 +47,8 @@ data class RegisterUiState(
     val tokenVerifikasi: String? = null,
     val sedangProses: Boolean = false,
     val pesanError: String? = null,
+    /** Nomor ini ternyata sudah punya akun: tawarkan langsung ke layar Masuk. */
+    val nomorSudahTerdaftar: Boolean = false,
     val daftarBerhasil: Boolean = false,
 )
 
@@ -116,7 +120,7 @@ class RegisterViewModel @Inject constructor(
 
     // ---- Hasil Baca KTP ----
 
-    fun ubahNoHp(noHp: String) = updateData { it.copy(noHp = noHp.filter(Char::isDigit).take(13)) }
+    fun ubahNoHp(noHp: String) = updateData { it.copy(noHp = rapikanNoHp(noHp)) }
 
     fun ubahKtp(field: KtpField, nilai: String) = updateData {
         val ktp = it.ktp
@@ -124,7 +128,7 @@ class RegisterViewModel @Inject constructor(
             ktp = when (field) {
                 KtpField.NIK -> ktp.copy(nik = nilai.filter(Char::isDigit).take(16))
                 KtpField.NAMA -> ktp.copy(nama = if (_state.value.isiManual) nilai.take(100) else nilai.uppercase())
-                KtpField.TANGGAL_LAHIR -> ktp.copy(tanggalLahir = nilai.take(10))
+                KtpField.TANGGAL_LAHIR -> ktp.copy(tanggalLahir = rapikanTanggal(nilai))
                 KtpField.KABUPATEN_KOTA -> ktp.copy(kabupatenKota = nilai.uppercase())
                 KtpField.ALAMAT -> ktp.copy(alamat = nilai.uppercase().take(120))
             },
@@ -192,8 +196,22 @@ class RegisterViewModel @Inject constructor(
 
     /** Tombol "Buat Akun": minta kode OTP, lalu lanjut ke layar Kode Verifikasi. */
     fun buatAkun(onKodeTerkirim: () -> Unit) = proses {
-        kirimKode()
+        _state.update { it.copy(nomorSudahTerdaftar = false) }
+        try {
+            kirimKode()
+        } catch (e: ApiException) {
+            if (e.kode == 409) _state.update { it.copy(nomorSudahTerdaftar = true) }
+            throw e
+        }
         onKodeTerkirim()
+    }
+
+    /** Bawa nomornya ke layar Masuk supaya tidak diketik ulang. */
+    fun masukPakaiNomorIni(lanjut: () -> Unit) {
+        viewModelScope.launch {
+            authRepository.ingatNoHp(data.noHp)
+            lanjut()
+        }
     }
 
     // ---- Kode Verifikasi ----

@@ -107,6 +107,11 @@ fun AppNavGraph(tujuan: String?, onTujuanDibuka: () -> Unit) {
                     onBackClick = { navController.popBackStack() },
                     onPilihDiPeta = { navController.navigate(PilihAlamatRoute) },
                     onKodeTerkirim = { navController.navigate(KodeVerifikasiRoute) },
+                    onMasuk = {
+                        navController.navigate(LoginRoute) {
+                            popUpTo<RegisterGraph> { inclusive = true }
+                        }
+                    },
                 )
             }
             composable<PilihAlamatRoute> { entry ->

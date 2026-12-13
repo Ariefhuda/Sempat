@@ -19,8 +19,9 @@ data class Sesi(val token: String, val peran: HomeRole, val nama: String)
 class SessionStore @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
-    suspend fun simpan(sesi: Sesi) {
+    suspend fun simpan(sesi: Sesi, noHp: String) {
         context.sessionDataStore.edit {
+            it[NO_HP] = noHp
             it[TOKEN] = sesi.token
             it[PERAN] = sesi.peran.name
             it[NAMA] = sesi.nama
@@ -34,13 +35,26 @@ class SessionStore @Inject constructor(
         return Sesi(token, peran, prefs[NAMA].orEmpty())
     }
 
+    /** Keluar akun. Nomor HP-nya tetap diingat supaya tidak perlu diketik lagi waktu masuk. */
     suspend fun hapus() {
-        context.sessionDataStore.edit { it.clear() }
+        context.sessionDataStore.edit {
+            it.remove(TOKEN)
+            it.remove(PERAN)
+            it.remove(NAMA)
+        }
+    }
+
+    /** Nomor yang terakhir dipakai di HP ini, untuk mengisi kolom nomor HP di layar Masuk. */
+    suspend fun noHpTerakhir(): String = context.sessionDataStore.data.first()[NO_HP].orEmpty()
+
+    suspend fun ingatNoHp(noHp: String) {
+        context.sessionDataStore.edit { it[NO_HP] = noHp }
     }
 
     private companion object {
         val TOKEN = stringPreferencesKey("token")
         val PERAN = stringPreferencesKey("peran")
+        val NO_HP = stringPreferencesKey("no_hp")
         val NAMA = stringPreferencesKey("nama")
     }
 }

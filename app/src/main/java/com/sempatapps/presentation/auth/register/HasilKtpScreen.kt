@@ -1,5 +1,9 @@
 package com.sempatapps.presentation.auth.register
 
+import com.sempatapps.domain.model.pesanKtp
+import com.sempatapps.core.designsystem.component.TampilanNik
+import com.sempatapps.core.designsystem.component.TampilanTanggal
+import com.sempatapps.core.designsystem.component.KolomNoHp
 import com.sempatapps.domain.model.formatNoHp
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
@@ -94,8 +98,9 @@ fun HasilKtpScreen(
         noHp = state.data.noHp,
         ktp = state.data.ktp,
         isiManual = state.isiManual,
-        kolomSalah = if (tampilkanError) viewModel.kolomSalah() else emptySet(),
-        noHpSalah = tampilkanError && !viewModel.noHpValid(),
+        // Hasil baca KTP langsung ditandai yang keliru; isian manual baru setelah tombol ditekan.
+        kolomSalah = if (tampilkanError || !state.isiManual) viewModel.kolomSalah() else emptySet(),
+        cekNoHp = tampilkanError,
         onNoHpChange = viewModel::ubahNoHp,
         onKtpChange = viewModel::ubahKtp,
         onBackClick = { dialogBatal = true },
@@ -141,7 +146,7 @@ private fun HasilKtpContent(
     ktp: KtpData,
     isiManual: Boolean,
     kolomSalah: Set<KtpField>,
-    noHpSalah: Boolean,
+    cekNoHp: Boolean,
     onNoHpChange: (String) -> Unit,
     onKtpChange: (KtpField, String) -> Unit,
     onBackClick: () -> Unit,
@@ -162,21 +167,7 @@ private fun HasilKtpContent(
             Text(if (isiManual) "Cukup nama dan nomor HP yang aktif." else "Periksa datanya. Tekan yang salah untuk memperbaiki.", style = Body)
 
             Spacer(Modifier.height(16.dp))
-            Text("Nomor HP", style = BodyBold, color = Color.Black)
-            Spacer(Modifier.height(4.dp))
-            SempatTextField(
-                value = noHp,
-                onValueChange = onNoHpChange,
-                placeholder = "812 3456 7890",
-                leading = "+62",
-                isError = noHpSalah,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-            )
-            Text(
-                text = if (noHpSalah) "Nomor HP belum benar, contoh: 812 3456 7890" else "Dipakai untuk masuk ke aplikasi",
-                style = Caption,
-                color = if (noHpSalah) ErrorText else HelperText,
-            )
+            KolomNoHp(noHp, onNoHpChange, cekIsian = cekNoHp, bantuan = "Untuk masuk ke aplikasi. Pastikan ada WhatsApp-nya.")
 
             Spacer(Modifier.height(12.dp))
             if (isiManual) {
@@ -190,7 +181,7 @@ private fun HasilKtpContent(
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                 )
                 Text(
-                    text = if (KtpField.NAMA in kolomSalah) "Isi namamu dulu" else "Nama ini dilihat orang lain di SemPat",
+                    text = if (KtpField.NAMA in kolomSalah) "Isi namamu dulu, minimal dua huruf" else "Nama ini dilihat orang lain di SemPat",
                     style = Caption,
                     color = if (KtpField.NAMA in kolomSalah) ErrorText else HelperText,
                 )
@@ -217,6 +208,7 @@ private fun KartuDataKtp(
     kolomSalah: Set<KtpField>,
     onKtpChange: (KtpField, String) -> Unit,
 ) {
+    fun salah(field: KtpField) = if (field in kolomSalah) pesanKtp(field, ktp) else null
     val shape = RoundedCornerShape(24.dp)
     Column(
         modifier = Modifier
@@ -229,13 +221,13 @@ private fun KartuDataKtp(
         GambarKtp(kota = ktp.kabupatenKota, modifier = Modifier.padding(start = 1.dp))
         Spacer(Modifier.height(16.dp))
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            BarisKtp("NIK", ktp.nik, "16 angka", KtpField.NIK in kolomSalah, angka = true, samarkan = true) {
+            BarisKtp("NIK", ktp.nik, "16 angka", salah(KtpField.NIK), angka = true, samarkan = true, tampilan = TampilanNik) {
                 onKtpChange(KtpField.NIK, it)
             }
-            BarisKtp("Nama", ktp.nama, "Nama sesuai KTP", KtpField.NAMA in kolomSalah) {
+            BarisKtp("Nama", ktp.nama, "Nama sesuai KTP", salah(KtpField.NAMA)) {
                 onKtpChange(KtpField.NAMA, it)
             }
-            BarisKtp("Tanggal Lahir", ktp.tanggalLahir, "dd-mm-yyyy", KtpField.TANGGAL_LAHIR in kolomSalah) {
+            BarisKtp("Tanggal Lahir", ktp.tanggalLahir.filter(Char::isDigit), "12-05-1998", salah(KtpField.TANGGAL_LAHIR), angka = true, tampilan = TampilanTanggal) {
                 onKtpChange(KtpField.TANGGAL_LAHIR, it)
             }
             BarisStatus(
@@ -245,10 +237,10 @@ private fun KartuDataKtp(
                     else -> StatusBaca("Perlu dicek", SecondaryLightActive, SecondaryDark)
                 },
             )
-            BarisKtp("Kota", ktp.kabupatenKota, "Kota/Kabupaten", KtpField.KABUPATEN_KOTA in kolomSalah) {
+            BarisKtp("Kota", ktp.kabupatenKota, "Kota/Kabupaten", salah(KtpField.KABUPATEN_KOTA)) {
                 onKtpChange(KtpField.KABUPATEN_KOTA, it)
             }
-            BarisKtp("Alamat", ktp.alamat, "Jalan, RT/RW (opsional)", KtpField.ALAMAT in kolomSalah) {
+            BarisKtp("Alamat", ktp.alamat, "Jalan, RT/RW (opsional)", salah(KtpField.ALAMAT)) {
                 onKtpChange(KtpField.ALAMAT, it)
             }
         }
@@ -278,34 +270,42 @@ private fun BarisKtp(
     label: String,
     nilai: String,
     placeholder: String,
-    salah: Boolean,
+    /** Pesan kesalahan, atau null kalau isinya sudah benar. */
+    pesanSalah: String?,
     angka: Boolean = false,
     samarkan: Boolean = false,
+    tampilan: VisualTransformation = VisualTransformation.None,
     onChange: (String) -> Unit,
 ) {
     var fokus by remember { mutableStateOf(false) }
+    val salah = pesanSalah != null
     val gaya = BodyBold.copy(color = if (salah) SecondaryDark else Color.Black, textAlign = TextAlign.End)
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        Text(label, style = Body, color = if (salah) ErrorText else Color.Black)
-        Spacer(Modifier.width(12.dp))
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-            BasicTextField(
-                value = nilai,
-                onValueChange = onChange,
-                singleLine = true,
-                textStyle = gaya,
-                visualTransformation = if (samarkan && !fokus && nilai.length == 16) NikTersamar else VisualTransformation.None,
-                keyboardOptions = if (angka) KeyboardOptions(keyboardType = KeyboardType.Number) else KeyboardOptions.Default,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .onFocusChanged { fokus = it.isFocused },
-                decorationBox = { field ->
-                    Box(contentAlignment = Alignment.CenterEnd) {
-                        if (nilai.isEmpty()) Text(placeholder, style = gaya.copy(color = Placeholder, fontWeight = FontWeight.Normal))
-                        field()
-                    }
-                },
-            )
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Text(label, style = Body, color = if (salah) ErrorText else Color.Black)
+            Spacer(Modifier.width(12.dp))
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                BasicTextField(
+                    value = nilai,
+                    onValueChange = onChange,
+                    singleLine = true,
+                    textStyle = gaya,
+                    visualTransformation = if (samarkan && !fokus && nilai.length == 16) NikTersamar else tampilan,
+                    keyboardOptions = if (angka) KeyboardOptions(keyboardType = KeyboardType.Number) else KeyboardOptions.Default,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { fokus = it.isFocused },
+                    decorationBox = { field ->
+                        Box(contentAlignment = Alignment.CenterEnd) {
+                            if (nilai.isEmpty()) Text(placeholder, style = gaya.copy(color = Placeholder, fontWeight = FontWeight.Normal))
+                            field()
+                        }
+                    },
+                )
+            }
+        }
+        if (pesanSalah != null) {
+            Text(pesanSalah, style = Caption, color = ErrorText, textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth())
         }
     }
 }
@@ -412,7 +412,7 @@ private fun HasilKtpPreview() {
         ktp = KtpData(nik = "1271010101980001", nama = "SITI RAHMA", tanggalLahir = "12-05-1998", kabupatenKota = "KOTA MEDAN"),
         isiManual = false,
         kolomSalah = emptySet(),
-        noHpSalah = false,
+        cekNoHp = false,
         onNoHpChange = {},
         onKtpChange = { _, _ -> },
         onBackClick = {},

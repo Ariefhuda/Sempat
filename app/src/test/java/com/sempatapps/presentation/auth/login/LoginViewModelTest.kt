@@ -20,11 +20,15 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class LoginViewModelTest {
 
-    private class FakeAuth(private val hasil: () -> HomeRole) : AuthRepository {
+    private class FakeAuth(private var terakhir: String = "", private val hasil: () -> HomeRole) : AuthRepository {
         val panggilan = mutableListOf<Pair<String, String>>()
         override suspend fun masuk(noHp: String, password: String): HomeRole {
             panggilan += noHp to password
             return hasil()
+        }
+        override suspend fun noHpTerakhir() = terakhir
+        override suspend fun ingatNoHp(noHp: String) {
+            terakhir = noHp
         }
         override suspend fun kirimOtp(noHp: String) = OtpTerkirim(60, null)
         override suspend fun cekOtp(noHp: String, kode: String) = ""
@@ -53,7 +57,7 @@ class LoginViewModelTest {
         vm.masuk()
 
         assertTrue(auth.panggilan.isEmpty())
-        assertTrue(vm.state.value.noHpSalah)
+        assertTrue(vm.state.value.cekIsian)
         assertTrue(vm.state.value.passwordKosong)
     }
 
@@ -105,8 +109,15 @@ class LoginViewModelTest {
 
         vm.mintaKode()
 
-        assertTrue(vm.state.value.noHpSalah)
+        assertTrue(vm.state.value.cekIsian)
         assertEquals(false, vm.state.value.isiKode)
         assertEquals(false, vm.state.value.passwordKosong)
+    }
+
+    @Test
+    fun `nomor terakhir langsung terisi`() {
+        val vm = LoginViewModel(FakeAuth(terakhir = "81234567890") { HomeRole.DONOR })
+
+        assertEquals("81234567890", vm.state.value.noHp)
     }
 }
