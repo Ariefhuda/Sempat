@@ -21,23 +21,27 @@ class SempatRepository @Inject constructor(
     private val api: SempatApi,
     private val sessions: SessionStore,
 ) {
-    private val _sesiBerakhir = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    private val _sesiBerakhir = MutableSharedFlow<String>(extraBufferCapacity = 1)
 
-    /** Token ditolak server (kedaluwarsa / akun dihapus): app kembali ke halaman awal. */
+    /** Token ditolak server (kedaluwarsa, password diganti, akun dihentikan). Isinya sebabnya, untuk ditampilkan. */
     val sesiBerakhir = _sesiBerakhir.asSharedFlow()
 
     suspend fun <T> pakai(aksi: suspend SempatApi.(token: String) -> T): T {
         val sesi = sessions.ambil()
         if (sesi == null) {
-            _sesiBerakhir.tryEmit(Unit)
-            throw ApiException("Sesi berakhir. Silakan masuk lagi.", 401)
+            _sesiBerakhir.tryEmit(HARUS_MASUK)
+            throw ApiException(HARUS_MASUK, 401)
         }
         return try {
             api.aksi(sesi.token)
         } catch (e: ApiException) {
-            if (e.kode == 401) _sesiBerakhir.tryEmit(Unit)
+            if (e.kode == 401) _sesiBerakhir.tryEmit(e.message ?: HARUS_MASUK)
             throw e
         }
+    }
+
+    private companion object {
+        const val HARUS_MASUK = "Sesi berakhir. Silakan masuk lagi."
     }
 }
 

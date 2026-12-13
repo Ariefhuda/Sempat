@@ -1,5 +1,6 @@
 package com.sempatapps.navigation
 
+import com.sempatapps.presentation.umum.JenisLapor
 import com.sempatapps.domain.model.HomeRole
 import kotlinx.serialization.Serializable
 
@@ -77,9 +78,12 @@ data class PanganRoute(val id: String)
 @Serializable
 data class PengambilanRoute(val id: String)
 
-/** Formulir bagikan pangan; pemilih tempatnya ada di graph yang sama supaya isiannya tidak hilang. */
+/**
+ * Formulir bagikan pangan; pemilih tempatnya ada di graph yang sama supaya isiannya tidak hilang.
+ * [ulangDari] = id donasi lama yang disalin ("Bagikan lagi").
+ */
 @Serializable
-object BagikanGraph
+data class BagikanGraph(val ulangDari: String? = null)
 
 @Serializable
 object BagikanRoute
@@ -87,8 +91,9 @@ object BagikanRoute
 @Serializable
 object BagikanTempatRoute
 
+/** [untukMencari] = dibuka dari Beranda: setelah disimpan, jarak dihitung dari alamat ini. */
 @Serializable
-object UbahAlamatRoute
+data class UbahAlamatRoute(val untukMencari: Boolean = false)
 
 @Serializable
 object KebutuhanRoute
@@ -104,3 +109,18 @@ object NotifikasiRoute
 
 @Serializable
 object PertanyaanRoute
+
+
+/** Aturan dan privasi. Ada juga di alur daftar, sebelum punya akun. */
+@Serializable
+object AturanRoute
+
+@Serializable
+object GantiPasswordRoute
+
+@Serializable
+object HapusAkunRoute
+
+/** [jenis] = JenisLapor, [id] = donasi atau pengajuan yang dilaporkan; kosong untuk "Hubungi kami". */
+@Serializable
+data class LaporRoute(val jenis: JenisLapor, val id: String = "")

@@ -1,5 +1,7 @@
 package com.sempatapps
 
+import com.sempatapps.core.util.UkuranTulisan
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
@@ -18,6 +20,8 @@ import dagger.hilt.android.AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     /** Layar yang diminta notifikasi yang ditekan, mis. "chat:<id>". null = buka seperti biasa. */
     private var tujuan by mutableStateOf<String?>(null)
+
+    override fun attachBaseContext(dasar: Context) = super.attachBaseContext(UkuranTulisan.pasang(dasar))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

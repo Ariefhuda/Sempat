@@ -54,4 +54,15 @@ class TampilanTest {
         assertEquals("Dapur Bu Ratna", namaPanggilan("Dapur Bu Ratna"))
         assertEquals("Muhammad Arief", namaPanggilan("MUHAMMAD ARIEF HUDA"))
     }
+
+    @Test
+    fun `pilihan waktu ambil tidak menawarkan yang sudah lewat atau setelah batas`() {
+        // Tengah hari, batas jam 17.00: pagi sudah lewat, malam setelah batas.
+        assertEquals(listOf("Secepatnya", "Siang ini", "Sore ini"), pilihanKapan(Instant.parse("2026-12-13T10:00:00Z"), sekarang, medan))
+        // Jam 20.00, batas besok jam 10.00.
+        val malam = Instant.parse("2026-12-13T13:00:00Z")
+        assertEquals(listOf("Secepatnya", "Malam ini", "Besok pagi"), pilihanKapan(Instant.parse("2026-12-14T03:00:00Z"), malam, medan))
+        // Batasnya sebentar lagi atau sudah lewat: tetap ada satu pilihan.
+        assertEquals("Secepatnya", pilihanKapan(sekarang, sekarang, medan).first())
+    }
 }

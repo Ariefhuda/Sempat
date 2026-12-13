@@ -1,5 +1,7 @@
 package com.sempatapps.presentation.auth.register
 
+import com.sempatapps.core.designsystem.component.TautanTeks
+import com.sempatapps.core.designsystem.component.PetunjukLangkah
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.imePadding
@@ -73,6 +75,7 @@ import kotlinx.coroutines.delay
 fun KodeVerifikasiScreen(
     viewModel: RegisterViewModel,
     onBackClick: () -> Unit,
+    onGantiNomor: () -> Unit,
     onKodeBenar: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -92,6 +95,8 @@ fun KodeVerifikasiScreen(
         onKirimUlang = { viewModel.kirimUlang { dialogTerkirim = true } },
         onLanjut = { viewModel.cekKode(onKodeBenar) },
         onBackClick = onBackClick,
+        onGantiNomor = onGantiNomor,
+        langkah = 4,
     )
 
     if (dialogTerkirim) {
@@ -119,7 +124,10 @@ internal fun KodeVerifikasiContent(
     onKirimUlang: () -> Unit,
     onLanjut: () -> Unit,
     onBackClick: () -> Unit,
+    onGantiNomor: () -> Unit,
     judul: String = "Daftar",
+    /** Langkah ke berapa dari pendaftaran; null = bukan waktu daftar. */
+    langkah: Int? = null,
 ) {
     Column(
         modifier = Modifier
@@ -134,11 +142,16 @@ internal fun KodeVerifikasiContent(
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             JudulDaftar(onBackClick, judul)
             Spacer(Modifier.height(16.dp))
+            if (langkah != null) {
+                LangkahDaftar(langkah)
+                Spacer(Modifier.height(16.dp))
+            }
             Text("Cek nomor HP", style = Heading2, color = Primary)
             Spacer(Modifier.height(2.dp))
             Text("Kode 6 angka sudah dikirim lewat WhatsApp ke ${formatNoHp(noHp)}", style = Body, color = Muted)
+            TautanTeks("Nomornya salah? Ganti nomor", onGantiNomor)
 
-            Spacer(Modifier.height(32.dp))
+            Spacer(Modifier.height(16.dp))
             val shape = RoundedCornerShape(12.dp)
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -204,6 +217,12 @@ internal fun hitungMundur(sampai: Long): Long {
     return sisa
 }
 
+private val NAMA_LANGKAH = listOf("pilih peran", "data diri", "lokasi", "cek nomor HP", "buat password")
+
+/** Kemajuan pendaftaran, sama di semua layarnya. */
+@Composable
+internal fun LangkahDaftar(ke: Int) = PetunjukLangkah(ke, NAMA_LANGKAH.size, NAMA_LANGKAH[ke - 1])
+
 /** Header "< Daftar" (Figma: Heading 1, 32). Dipakai juga di layar Buat Password dan Masuk. */
 @Composable
 internal fun JudulDaftar(onBackClick: () -> Unit, judul: String = "Daftar") {
@@ -264,5 +283,6 @@ private fun KodeVerifikasiPreview() {
         onKirimUlang = {},
         onLanjut = {},
         onBackClick = {},
+        onGantiNomor = {},
     )
 }

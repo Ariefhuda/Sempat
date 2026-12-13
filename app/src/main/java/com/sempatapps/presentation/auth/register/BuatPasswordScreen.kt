@@ -125,6 +125,8 @@ private fun BuatPasswordContent(
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             JudulDaftar(onBackClick)
             Spacer(Modifier.height(16.dp))
+            LangkahDaftar(5)
+            Spacer(Modifier.height(16.dp))
             Text("Buat password", style = Heading2, color = Primary)
             Spacer(Modifier.height(2.dp))
             Text("Dipakai kalau kamu perlu masuk lagi, misalnya saat ganti HP.", style = Body, color = Muted)

@@ -35,6 +35,16 @@ class SessionStore @Inject constructor(
         return Sesi(token, peran, prefs[NAMA].orEmpty())
     }
 
+    /** Setelah ganti password server memberi token baru; akunnya tetap sama. */
+    suspend fun gantiToken(token: String) {
+        context.sessionDataStore.edit { it[TOKEN] = token }
+    }
+
+    /** Nama di sesi ikut diganti, supaya sapaan di Beranda langsung benar waktu app dibuka lagi. */
+    suspend fun gantiNama(nama: String) {
+        context.sessionDataStore.edit { it[NAMA] = nama }
+    }
+
     /** Keluar akun. Nomor HP-nya tetap diingat supaya tidak perlu diketik lagi waktu masuk. */
     suspend fun hapus() {
         context.sessionDataStore.edit {

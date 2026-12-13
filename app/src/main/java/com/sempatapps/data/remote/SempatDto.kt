@@ -67,6 +67,20 @@ data class ProfilDto(
 )
 
 @Serializable
+data class UbahNamaRequest(val nama: String)
+
+/** Isi salah satu: [passwordLama], atau [kode] dari WhatsApp kalau lupa. */
+@Serializable
+data class GantiPasswordRequest(val passwordBaru: String, val passwordLama: String? = null, val kode: String? = null)
+
+@Serializable
+data class HapusAkunRequest(val password: String)
+
+/** Laporan pangan, laporan orang, dan pesan ke pengelola memakai bentuk yang sama. */
+@Serializable
+data class LaporRequest(val alasan: String, val keterangan: String = "")
+
+@Serializable
 data class PerangkatRequest(val token: String)
 
 @Serializable
@@ -104,7 +118,7 @@ data class DonasiDto(
     val longitude: Double,
     val jarakKm: Double? = null,
     val batasAmbil: String,
-    /** TERSEDIA | DIPROSES | SELESAI | DIBATALKAN */
+    /** TERSEDIA | DIPROSES | SELESAI | DIBATALKAN | HABIS | DIHAPUS */
     val status: String,
     val dibuatPada: String,
     val fotoDonatur: String? = null,
@@ -112,7 +126,12 @@ data class DonasiDto(
     val patokan: String = "",
     val radiusKm: Int = 10,
     val permintaanMenunggu: Int = 0,
+    /** Banyak dilaporkan, jadi sementara tidak tampil ke penerima. */
+    val disembunyikan: Boolean = false,
 )
+
+@Serializable
+data class UbahWaktuRequest(val batasAmbil: String)
 
 @Serializable
 data class RingkasanDonaturDto(val totalBeratGram: Long, val jumlahSelesai: Long, val jumlahAktif: Long)
@@ -127,7 +146,7 @@ data class PengajuanDto(
     val penerimaId: String,
     val namaPenerima: String,
     val catatan: String,
-    /** MENUNGGU | DISETUJUI | DITOLAK | DITERIMA | DIBATALKAN */
+    /** MENUNGGU | DISETUJUI | DITOLAK | DITERIMA | DIBATALKAN | HABIS | TIDAK_DATANG */
     val status: String,
     val noHpKontak: String? = null,
     val dibuatPada: String,

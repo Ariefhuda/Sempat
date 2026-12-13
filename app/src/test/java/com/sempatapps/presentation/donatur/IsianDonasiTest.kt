@@ -1,5 +1,6 @@
 package com.sempatapps.presentation.donatur
 
+import com.sempatapps.data.remote.DonasiDto
 import com.sempatapps.data.remote.LokasiDto
 import com.sempatapps.domain.model.Kategori
 import org.junit.Assert.assertEquals
@@ -8,6 +9,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 import java.time.Instant
+import java.time.ZonedDateTime
 
 class IsianDonasiTest {
     private val sekarang = Instant.parse("2026-12-13T05:00:00Z")
@@ -49,4 +51,38 @@ class IsianDonasiTest {
     fun `batas ambil yang terlalu dekat ditolak`() {
         assertNotNull(langkah2.copy(batas = sekarang.plusSeconds(60)).kurang(sekarang))
     }
+
+    @Test
+    fun `bagikan lagi menyalin isian lama tanpa foto, waktu, dan syarat`() {
+        val lama = donasi(jumlah = "10 porsi", catatan = "Dibuat baru saja. Ada kacangnya")
+        val salinan = IsianDonasi().disalinDari(lama)
+
+        assertEquals("10", salinan.jumlah)
+        assertEquals(Satuan.PORSI, salinan.satuan)
+        assertEquals("Ada kacangnya", salinan.catatan)
+        assertEquals("pagar hijau", salinan.lokasi?.patokan)
+        assertEquals(3500, salinan.beratGram)
+        assertNull(salinan.batas)
+        assertNull(salinan.foto)
+        assertFalse(salinan.layak)
+    }
+
+    @Test
+    fun `jumlah lama yang tidak dikenal dikosongkan supaya diisi ulang`() {
+        assertEquals("", IsianDonasi().disalinDari(donasi(jumlah = "secukupnya", catatan = "")).jumlah)
+    }
+
+    @Test
+    fun `jam yang sudah lewat berarti besok`() {
+        val siang = ZonedDateTime.parse("2026-12-13T12:00:00+07:00")
+        assertEquals(Instant.parse("2026-12-13T12:00:00Z"), batasDariJam(19, 0, siang))
+        assertEquals(Instant.parse("2026-12-14T01:00:00Z"), batasDariJam(8, 0, siang))
+    }
+
+    private fun donasi(jumlah: String, catatan: String) = DonasiDto(
+        id = "d1", donaturId = "u1", namaDonatur = "Warung Bu Sri", nama = "Nasi ayam", kategori = Kategori.SIAP_SAJI.nama,
+        jumlah = jumlah, beratGram = 3500, catatan = catatan, fotoUrl = "/foto/a.jpg", alamatAmbil = "Jalan A, Medan",
+        latitude = 3.59, longitude = 98.67, batasAmbil = "2026-12-01T05:00:00Z", status = "SELESAI",
+        dibuatPada = "2026-12-01T01:00:00Z", patokan = "pagar hijau",
+    )
 }

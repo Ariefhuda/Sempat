@@ -45,6 +45,17 @@ class SempatApi @Inject constructor(private val client: HttpClient) {
 
     suspend fun profilSaya(token: String): ProfilDto = get("me", token).body()
 
+    suspend fun ubahNama(token: String, nama: String): ProfilDto =
+        panggil(HttpMethod.Put, "me/nama", token) { json(UbahNamaRequest(nama)) }.body()
+
+    /** @return sesi baru; token yang lama tidak berlaku lagi. */
+    suspend fun gantiPassword(token: String, isi: GantiPasswordRequest): SesiResponse =
+        panggil(HttpMethod.Put, "me/password", token) { json(isi) }.body()
+
+    suspend fun hapusAkun(token: String, password: String) {
+        post("me/hapus", HapusAkunRequest(password), token)
+    }
+
     /** Ganti foto profil. [jpeg] = isi file JPEG (sudah diperkecil di HP). */
     suspend fun gantiFotoProfil(token: String, jpeg: ByteArray): ProfilDto =
         panggil(HttpMethod.Put, "me/foto", token) { gambar(jpeg) }.body()
@@ -90,6 +101,10 @@ class SempatApi @Inject constructor(private val client: HttpClient) {
 
     suspend fun batalkanDonasi(token: String, id: String): DonasiDto = post("donasi/$id/batal", token = token).body()
 
+    /** Tambah atau majukan batas waktu ambil. Pangan yang waktunya habis tampil lagi. */
+    suspend fun ubahWaktu(token: String, id: String, batasAmbil: String): DonasiDto =
+        panggil(HttpMethod.Put, "donasi/$id/waktu", token) { json(UbahWaktuRequest(batasAmbil)) }.body()
+
     suspend fun unggahFoto(token: String, jpeg: ByteArray): String =
         panggil(HttpMethod.Post, "foto", token) { gambar(jpeg) }.body<FotoTersimpan>().url
 
@@ -113,7 +128,7 @@ class SempatApi @Inject constructor(private val client: HttpClient) {
 
     suspend fun permintaan(token: String, id: String): PengajuanDto = get("pengajuan/$id", token).body()
 
-    /** [aksi] = setujui | tolak (donatur), diterima | batal (penerima). */
+    /** [aksi] = setujui | tolak | diserahkan | tidak-datang (donatur), diterima | batal (penerima). */
     suspend fun jawabPermintaan(token: String, id: String, aksi: String): PengajuanDto = post("pengajuan/$id/$aksi", token = token).body()
 
     // ---------- Chat dan notifikasi ----------
@@ -129,6 +144,24 @@ class SempatApi @Inject constructor(private val client: HttpClient) {
 
     suspend fun tandaiNotifikasiDibaca(token: String, id: String) {
         post("notifikasi/$id/baca", token = token)
+    }
+
+    suspend fun tandaiSemuaNotifikasiDibaca(token: String) {
+        post("notifikasi/baca-semua", token = token)
+    }
+
+    // ---------- Laporan ----------
+
+    suspend fun laporPangan(token: String, donasiId: String, isi: LaporRequest) {
+        post("donasi/$donasiId/lapor", isi, token)
+    }
+
+    suspend fun laporOrang(token: String, pengajuanId: String, isi: LaporRequest) {
+        post("pengajuan/$pengajuanId/lapor", isi, token)
+    }
+
+    suspend fun hubungiPengelola(token: String, isi: LaporRequest) {
+        post("me/bantuan", isi, token)
     }
 
     // ---------- Bantuan internal ----------

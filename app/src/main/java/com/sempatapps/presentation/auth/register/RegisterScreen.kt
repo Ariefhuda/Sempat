@@ -60,6 +60,7 @@ private fun RegisterContent(
         onKembali = onBackClick,
         bawah = { PrimaryButton(text = "Lanjut", onClick = onContinueClick, enabled = selectedRole != null) },
     ) {
+        item { LangkahDaftar(1) }
         item {
             Image(
                 painter = painterResource(R.drawable.register_illustration),

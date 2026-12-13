@@ -29,6 +29,11 @@ class PencariTitik @Inject constructor(
     private val _terakhir = MutableStateFlow<TitikCari?>(null)
     val terakhir = _terakhir.asStateFlow()
 
+    private val _diganti = MutableStateFlow(0)
+
+    /** Naik tiap kali orangnya mengganti "cari dari mana", tanda untuk Beranda memuat ulang. */
+    val diganti = _diganti.asStateFlow()
+
     suspend fun perbarui(): TitikCari {
         val gps = if (lokasi.pakaiGps.first()) lokasi.sekarang() else null
         val hasil = if (gps != null) {
@@ -60,6 +65,7 @@ class PencariTitik @Inject constructor(
 
     fun lupakan() {
         _terakhir.value = null
+        _diganti.value++
     }
 }
 

@@ -103,6 +103,7 @@ fun LayarSempat(
     onMuatUlang: (() -> Unit)? = null,
     isi: LazyListScope.() -> Unit,
 ) {
+    val ruangNavbar = LocalRuangNavbar.current
     Scaffold(
         modifier = modifier.imePadding(),
         containerColor = Canvas,
@@ -113,13 +114,13 @@ fun LayarSempat(
         val daftar = @Composable {
             LazyColumn(
                 Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 28.dp),
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = if (ruangNavbar > 0.dp) ruangNavbar + 12.dp else 28.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
                 content = isi,
             )
         }
         // Tanpa tombol bawah, isi berhenti di atas tombol navigasi HP supaya tidak bertumpuk.
-        Box(Modifier.fillMaxSize().padding(padding).then(if (bawah == null) Modifier.navigationBarsPadding() else Modifier)) {
+        Box(Modifier.fillMaxSize().padding(padding).then(if (bawah == null && ruangNavbar == 0.dp) Modifier.navigationBarsPadding() else Modifier)) {
             if (onMuatUlang != null) {
                 PullToRefreshBox(isRefreshing = sedangMemuat, onRefresh = onMuatUlang, modifier = Modifier.fillMaxSize()) { daftar() }
             } else {

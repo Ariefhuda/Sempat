@@ -1,7 +1,10 @@
 package com.sempatapps.presentation.umum
 
+import com.sempatapps.presentation.donatur.lewatBatas
+import com.sempatapps.presentation.donatur.DialogSetujui
+import com.sempatapps.core.designsystem.component.TautanTeks
+import com.sempatapps.core.designsystem.component.PesanDialog
 import com.sempatapps.core.designsystem.component.kerangkaTahapan
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -138,7 +141,7 @@ class PengambilanViewModel @Inject constructor(
     }
 }
 
-private enum class Konfirmasi { TERIMA, BATAL, TOLAK }
+private enum class Konfirmasi { TERIMA, BATAL, TOLAK, SETUJU, DISERAHKAN, TIDAK_DATANG }
 
 /** Satu permintaan dari awal sampai pangan diterima, dilihat dari sisi donatur atau penerima. */
 @Composable
@@ -146,6 +149,7 @@ fun PengambilanScreen(
     peran: HomeRole,
     onKembali: () -> Unit,
     onChat: (String) -> Unit,
+    onLapor: (String) -> Unit,
     viewModel: PengambilanViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
@@ -159,12 +163,6 @@ fun PengambilanScreen(
     val donatur = peran == HomeRole.DONOR
 
     LaunchedEffect(Unit) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { viewModel.segarkanTerus() } }
-    LaunchedEffect(galat) {
-        galat?.let {
-            Toast.makeText(context, it, Toast.LENGTH_LONG).show()
-            viewModel.galatDitampilkan()
-        }
-    }
 
     LayarSempat(
         judul = if (donatur) "Permintaan" else "Pengambilan",
@@ -172,8 +170,13 @@ fun PengambilanScreen(
         bawah = when {
             p == null -> null
             donatur && p.status == "MENUNGGU" -> ({
-                PrimaryButton(if (sibuk) "Menyimpan…" else "Setujui permintaan", { viewModel.jawab("setujui") }, enabled = !sibuk)
+                PrimaryButton(if (sibuk) "Menyimpan…" else "Setujui permintaan", { tanya = Konfirmasi.SETUJU }, enabled = !sibuk)
                 TombolBahaya("Tolak", { tanya = Konfirmasi.TOLAK }, enabled = !sibuk)
+            })
+            // Banyak penerima lupa menekan tombolnya, jadi donatur juga bisa menutupnya.
+            donatur && p.status == "DISETUJUI" -> ({
+                PrimaryButton(if (sibuk) "Menyimpan…" else "Sudah diambil", { tanya = Konfirmasi.DISERAHKAN }, enabled = !sibuk)
+                TombolBahaya("Orangnya tidak datang", { tanya = Konfirmasi.TIDAK_DATANG }, enabled = !sibuk)
             })
             !donatur && p.status == "DISETUJUI" -> ({
                 PrimaryButton(if (sibuk) "Menyimpan…" else "Sudah kuambil", { tanya = Konfirmasi.TERIMA }, enabled = !sibuk)
@@ -252,10 +255,45 @@ fun PengambilanScreen(
             if (!donatur && (permintaan.status == "MENUNGGU" || permintaan.status == "DISETUJUI")) {
                 item { TombolBahaya("Batalkan permintaan", { tanya = Konfirmasi.BATAL }, enabled = !sibuk) }
             }
+            if (permintaan.status != "MENUNGGU") {
+                item { TautanTeks("Ada masalah? Laporkan orang ini", { onLapor(permintaan.id) }) }
+            }
         }
     }
 
+    galat?.let { PesanDialog(it, viewModel::galatDitampilkan) }
+
     when (tanya) {
+        Konfirmasi.SETUJU -> p?.let {
+            DialogSetujui(it, permintaanLain = 0, onTutup = { tanya = null }) {
+                tanya = null
+                viewModel.jawab("setujui")
+            }
+        }
+        Konfirmasi.DISERAHKAN -> SempatDialog(
+            illustrationRes = R.drawable.popup_distributed_success,
+            title = "Pangannya sudah diambil?",
+            message = "Tekan ini setelah pangannya benar-benar diserahkan ke ${p?.namaPenerima.orEmpty()}.",
+            secondaryText = "Belum",
+            primaryText = "Ya, sudah",
+            onPrimary = {
+                tanya = null
+                viewModel.jawab("diserahkan")
+            },
+            onDismiss = { tanya = null },
+        )
+        Konfirmasi.TIDAK_DATANG -> SempatDialog(
+            illustrationRes = R.drawable.ilustrasi_batalkan,
+            title = "Orangnya tidak datang?",
+            message = "Coba telepon dulu, siapa tahu masih di jalan. Kalau dilanjutkan, pangannya bisa diminta orang lain selama waktunya masih ada.",
+            secondaryText = "Tunggu dulu",
+            primaryText = "Tidak datang",
+            onPrimary = {
+                tanya = null
+                viewModel.jawab("tidak-datang")
+            },
+            onDismiss = { tanya = null },
+        )
         Konfirmasi.TERIMA -> SempatDialog(
             illustrationRes = R.drawable.popup_distributed_success,
             title = "Pangannya sudah di tanganmu?",
@@ -319,11 +357,17 @@ private fun KartuKeadaan(p: PengajuanDto, donatur: Boolean) {
             Keadaan("Menunggu donatur", NadaLabel.HANGAT, "Permintaanmu sudah terkirim", "Kami kabari begitu donatur menjawab.")
         }
         "DISETUJUI" -> if (donatur) {
-            Keadaan("Disetujui", NadaLabel.BIRU, "${p.namaPenerima} akan datang", "Siapkan pangannya. Paling lambat diambil ${batas?.let(::tulisWaktu) ?: "-"}.")
+            if (p.donasi?.lewatBatas() == true) {
+                Keadaan("Waktunya lewat", NadaLabel.HANGAT, "Pangannya sudah diambil?", "Tandai di bawah, supaya donasi ini selesai.")
+            } else {
+                Keadaan("Disetujui", NadaLabel.BIRU, "${p.namaPenerima} akan datang", "Siapkan pangannya. Paling lambat diambil ${batas?.let(::tulisWaktu) ?: "-"}.")
+            }
         } else {
             Keadaan(batas?.let { sisaWaktuMendesak(it) } ?: "Siap diambil", NadaLabel.BIRU, "Ambil sebelum ${batas?.let(::tulisWaktu) ?: "-"}", "Kabari donatur lewat chat sebelum berangkat.")
         }
         "DITERIMA" -> Keadaan("Selesai", NadaLabel.HIJAU, "Pangan sudah diterima", if (donatur) "Terima kasih sudah berbagi." else "Semoga bermanfaat.")
+        "HABIS" -> Keadaan("Waktu habis", NadaLabel.ABU, "Waktu ambilnya sudah habis", if (donatur) "Permintaan ini belum sempat dijawab." else "Donatur belum sempat menjawab. Coba pangan lain di dekatmu.")
+        "TIDAK_DATANG" -> Keadaan("Tidak diambil", NadaLabel.ABU, "Pangan tidak jadi diambil", if (donatur) "Kalau waktunya masih ada, pangannya sudah ditawarkan lagi." else "Kalau tidak bisa datang, batalkan lebih awal supaya orang lain bisa mengambilnya.")
         "DITOLAK" -> Keadaan("Tidak disetujui", NadaLabel.ABU, "Permintaan ini tidak disetujui", if (donatur) "Kamu bisa menyetujui permintaan lain." else "Jangan berkecil hati, masih ada pangan lain di sekitarmu.")
         else -> Keadaan("Dibatalkan", NadaLabel.ABU, "Permintaan dibatalkan", "Tidak ada yang perlu dilakukan lagi.")
     }
@@ -370,7 +414,7 @@ internal fun tahapan(p: PengajuanDto, donatur: Boolean): List<Tahap> {
             Tahap("Permintaan masuk", null, KeadaanTahap.SELESAI),
             Tahap("Kamu menyetujui", "Kamu di tahap ini".takeIf { p.status == "MENUNGGU" }, keadaan(disetujui || selesai, p.status == "MENUNGGU")),
             Tahap("Siapkan pangan, penerima datang", batas, keadaan(selesai, disetujui)),
-            Tahap("Penerima menekan “Sudah kuambil”", null, keadaan(selesai, false)),
+            Tahap("Tandai “Sudah diambil”", "Bisa kamu atau penerima yang menekannya", keadaan(selesai, false)),
         )
     } else {
         listOf(

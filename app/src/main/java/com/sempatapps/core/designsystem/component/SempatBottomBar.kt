@@ -1,5 +1,7 @@
 package com.sempatapps.core.designsystem.component
 
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -24,12 +26,17 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.sempatapps.core.designsystem.Canvas
 import com.sempatapps.core.designsystem.Caption
 import com.sempatapps.core.designsystem.GarisKartu
 import com.sempatapps.core.designsystem.Muted
 import com.sempatapps.core.designsystem.PrimaryDark
 import com.sempatapps.core.designsystem.PrimaryLightHover
+
+/**
+ * Tinggi navbar yang melayang di atas layar ini, 0 kalau layarnya tanpa navbar.
+ * Daftar menambahkan jarak setinggi ini di ujungnya, supaya isi terakhir tidak tertutup.
+ */
+val LocalRuangNavbar = compositionLocalOf { 0.dp }
 
 /** Satu tab di [SempatBottomBar]. */
 data class ItemNavbar(val ikon: ImageVector, val label: String)
@@ -39,6 +46,8 @@ data class ItemNavbar(val ikon: ImageVector, val label: String)
  * isinya (tab apa saja) ditentukan oleh masing-masing peran:
  * lihat `DonaturApp` dan `PenerimaApp` di package navigation.
  *
+ * Melayang di atas isi halaman: di luar kotak putihnya tembus pandang. Lihat [LocalRuangNavbar].
+ *
  * @param aktif indeks tab yang sedang dibuka.
  */
 @Composable
@@ -47,16 +56,15 @@ fun SempatBottomBar(
     aktif: Int,
     onPilih: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    latar: Color = Canvas,
 ) {
+    val ukuranLabel = with(LocalDensity.current) { minOf(15.sp.toPx(), 17.dp.toPx()).toSp() }
     Box(
         modifier
             .fillMaxWidth()
-            .background(latar)
             .navigationBarsPadding()
             .padding(horizontal = 20.dp, vertical = 6.dp),
     ) {
-        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), color = Color.White, border = BorderStroke(1.dp, GarisKartu)) {
+        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), color = Color.White, border = BorderStroke(1.dp, GarisKartu), shadowElevation = 6.dp) {
             Row(Modifier.fillMaxWidth().padding(6.dp)) {
                 items.forEachIndexed { i, item ->
                     val dipilih = i == aktif
@@ -79,6 +87,8 @@ fun SempatBottomBar(
                         Text(
                             item.label,
                             style = Caption.copy(
+                                // Label sependek ini tidak boleh terpotong, jadi pembesarannya dibatasi.
+                                fontSize = ukuranLabel,
                                 lineHeight = 20.sp,
                                 fontWeight = if (dipilih) FontWeight.Bold else FontWeight.Normal,
                                 color = if (dipilih) PrimaryDark else Muted,

@@ -144,6 +144,7 @@ private fun FotoKtpContent(
             Text("Cukup nama dan nomor HP", style = Caption)
         },
     ) {
+        item { LangkahDaftar(2) }
         item {
             Text("Foto KTP supaya cepat terisi", style = Title, color = PrimaryDark)
             Text("Tidak wajib. Fotonya dibaca di HP ini saja, tidak dikirim ke mana pun.", style = Body)

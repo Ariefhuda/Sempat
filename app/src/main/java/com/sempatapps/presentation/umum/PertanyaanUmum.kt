@@ -1,5 +1,6 @@
 package com.sempatapps.presentation.umum
 
+import com.sempatapps.core.designsystem.component.SecondaryButton
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Row
@@ -37,6 +38,8 @@ private val UNTUK_PENERIMA = listOf(
     Tanya("Apakah harus bayar?", "Tidak. Semua pangan di SemPat gratis. Kalau ada yang meminta uang, jangan dibayar."),
     Tanya("Apakah pangannya diantar?", "Tidak. Pangan diambil sendiri di tempat donatur sebelum batas waktunya."),
     Tanya("Belum ada pangan yang cocok?", "Di Beranda, tekan “Tulis kebutuhan”. Donatur di sekitarmu bisa melihatnya, dan kamu diberi tahu kalau ada pangan baru di dekatmu."),
+    Tanya("Tidak jadi mengambil?", "Buka tab Bantuan, pilih pangannya, lalu tekan “Batalkan permintaan”. Batalkan secepatnya supaya orang lain bisa mengambilnya."),
+    Tanya("Boleh minta berapa banyak?", "Paling banyak 5 permintaan berjalan dalam satu waktu, supaya semua kebagian."),
     Tanya("Kenapa alamat donatur belum terlihat?", "Untuk keamanan. Alamat lengkap dan nomor HP baru muncul setelah permintaanmu disetujui."),
 )
 
@@ -44,6 +47,10 @@ private val UNTUK_DONATUR = listOf(
     Tanya("Bagaimana cara membagikan pangan?", "Tekan “Bagikan pangan” di Beranda. Isi nama dan jumlahnya, tentukan sampai jam berapa bisa diambil, lalu kirim. Penerima di sekitarmu akan diberi tahu."),
     Tanya("Siapa yang menentukan penerimanya?", "Kamu. Setiap permintaan masuk ke halaman pangan itu, lalu kamu pilih mau menyetujui yang mana."),
     Tanya("Pangan seperti apa yang boleh dibagikan?", "Yang masih layak dimakan: tidak basi, tidak berjamur, belum kedaluwarsa, dan disimpan bersih. Kalau kamu sendiri ragu memakannya, jangan dibagikan."),
+    Tanya("Orangnya tidak datang mengambil?", "Buka pangannya, lalu “Buka pengambilan”. Coba telepon dulu. Kalau memang tidak datang, tekan “Orangnya tidak datang” supaya pangannya bisa diminta orang lain."),
+    Tanya("Pangannya sudah diambil, tapi masih “Akan diambil”?", "Buka pengambilannya, lalu tekan “Sudah diambil”."),
+    Tanya("Waktu ambilnya terlalu cepat habis?", "Buka pangannya, lalu tekan “Ubah” di sebelah waktu ambil."),
+    Tanya("Sering membagikan pangan yang sama?", "Buka pangan yang lama di Riwayat, lalu tekan “Bagikan lagi”. Isinya sudah tersalin."),
     Tanya("Apa gunanya saran AI?", "AI melihat fotomu dan memberi tahu kalau ada yang tampak rusak. Itu hanya saran. AI tidak bisa mencium bau atau tahu rasa, jadi keputusannya tetap di kamu."),
     Tanya("Siapa yang bisa melihat alamatku?", "Hanya penerima yang permintaannya kamu setujui. Orang lain hanya melihat nama daerahnya."),
 )
@@ -51,13 +58,16 @@ private val UNTUK_DONATUR = listOf(
 private val UNTUK_SEMUA = listOf(
     Tanya("Apakah harus punya KTP?", "Tidak wajib. KTP hanya membantu mengisi data lebih cepat. Fotonya dibaca di HP-mu dan tidak dikirim ke mana pun."),
     Tanya("Bagaimana cara menghubungi orangnya?", "Setelah permintaan disetujui, ada tombol Chat dan Telepon di halaman pengambilan."),
-    Tanya("Bagaimana mengganti foto atau alamat?", "Buka tab Profil. Tekan fotomu untuk menggantinya, atau tekan “Ubah” di bagian alamat."),
+    Tanya("Bagaimana mengganti foto, nama, atau alamat?", "Buka tab Profil. Tekan fotomu, “Ganti nama”, atau “Ubah” di bagian alamat."),
+    Tanya("Tulisannya terlalu kecil?", "Buka tab Profil, lalu pilih Besar atau Sangat besar di bagian “Ukuran tulisan”."),
+    Tanya("Lupa password?", "Di halaman Masuk, tekan “Masuk pakai kode WhatsApp”. Setelah masuk, ganti passwordnya di Profil."),
+    Tanya("Ada pangan atau orang yang aneh?", "Tekan “Laporkan” di halaman pangan, pengambilan, atau chat. Orangnya tidak tahu siapa yang melapor."),
     Tanya("Kenapa peta tidak menunjukkan tempatku?", "Nyalakan Lokasi di HP dan izinkan SemPat memakainya. Lalu tekan tombol “Lokasiku” di peta."),
 )
 
 /** Pertanyaan yang paling sering muncul. Tekan pertanyaannya, jawabannya terbuka di bawahnya. */
 @Composable
-fun PertanyaanUmumScreen(peran: HomeRole, onKembali: () -> Unit) {
+fun PertanyaanUmumScreen(peran: HomeRole, onKembali: () -> Unit, onHubungi: () -> Unit) {
     var terbuka by rememberSaveable { mutableStateOf<String?>(null) }
     LayarSempat("Pertanyaan umum", onKembali) {
         item { Text("Tekan pertanyaannya untuk melihat jawaban.", style = Body, color = Muted) }
@@ -79,5 +89,6 @@ fun PertanyaanUmumScreen(peran: HomeRole, onKembali: () -> Unit) {
                 }
             }
         }
+        item { SecondaryButton("Belum terjawab? Hubungi kami", onHubungi) }
     }
 }

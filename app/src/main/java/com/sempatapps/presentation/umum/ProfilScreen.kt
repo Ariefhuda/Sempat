@@ -1,6 +1,18 @@
 package com.sempatapps.presentation.umum
 
-import android.widget.Toast
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.SupportAgent
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import com.sempatapps.domain.model.namaValid
+import com.sempatapps.core.util.UkuranTulisan
+import com.sempatapps.BuildConfig
+import com.sempatapps.core.designsystem.component.SecondaryButton
+import com.sempatapps.core.designsystem.component.PilihanPil
+import com.sempatapps.core.designsystem.component.IsianDialog
+import com.sempatapps.core.designsystem.component.PesanDialog
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,7 +27,6 @@ import androidx.compose.material.icons.outlined.VolunteerActivism
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -53,6 +64,10 @@ fun ProfilScreen(
     onChat: () -> Unit,
     onPertanyaan: () -> Unit,
     onKebutuhan: () -> Unit,
+    onGantiPassword: () -> Unit,
+    onHubungi: () -> Unit,
+    onAturan: () -> Unit,
+    onHapusAkun: () -> Unit,
     onKeluar: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -63,12 +78,7 @@ fun ProfilScreen(
     val pesan by akun.pesan.collectAsStateWithLifecycle()
     var tanyaKeluar by rememberSaveable { mutableStateOf(false) }
 
-    LaunchedEffect(pesan) {
-        pesan?.let {
-            Toast.makeText(context, it, Toast.LENGTH_LONG).show()
-            akun.pesanDitampilkan()
-        }
-    }
+    var ubahNama by rememberSaveable { mutableStateOf(false) }
 
     LayarSempat("Profil", onKembali = null) {
         item {
@@ -82,6 +92,7 @@ fun ProfilScreen(
                 )
                 Text(nama, style = Heading2, textAlign = TextAlign.Center)
                 LabelStatus(if (peran == HomeRole.DONOR) "Donatur" else "Penerima")
+                TautanTeks("Ganti nama", { ubahNama = true })
                 if (foto == null) {
                     Text("Tekan gambar di atas untuk memasang fotomu. Orang lebih percaya kalau ada wajahnya.", style = Caption, textAlign = TextAlign.Center)
                 }
@@ -119,6 +130,15 @@ fun ProfilScreen(
         }
         item {
             Kartu {
+                Text("Ukuran tulisan", style = Title)
+                val ukuran = UkuranTulisan.ambil(context)
+                UkuranTulisan.entries.forEach { u ->
+                    PilihanPil(u.nama, u == ukuran, { UkuranTulisan.ganti(context, u) }, Modifier.fillMaxWidth())
+                }
+            }
+        }
+        item {
+            Kartu {
                 if (peran == HomeRole.RECIPIENT) {
                     BarisInfo(Icons.Outlined.EditNote, "Kebutuhanku", keterangan = "Dilihat donatur di sekitarmu", tautan = "Buka", onTautan = onKebutuhan)
                     HorizontalDivider(color = GarisKartu)
@@ -126,16 +146,47 @@ fun ProfilScreen(
                 BarisInfo(Icons.AutoMirrored.Outlined.Chat, "Chat", tautan = "Buka", onTautan = onChat)
                 HorizontalDivider(color = GarisKartu)
                 BarisInfo(Icons.AutoMirrored.Outlined.HelpOutline, "Pertanyaan umum", tautan = "Buka", onTautan = onPertanyaan)
+                HorizontalDivider(color = GarisKartu)
+                BarisInfo(Icons.Outlined.SupportAgent, "Hubungi kami", keterangan = "Ada masalah atau bingung", tautan = "Buka", onTautan = onHubungi)
+                HorizontalDivider(color = GarisKartu)
+                BarisInfo(Icons.Outlined.Shield, "Aturan dan privasi", tautan = "Buka", onTautan = onAturan)
+                HorizontalDivider(color = GarisKartu)
+                BarisInfo(Icons.Outlined.Lock, "Password", tautan = "Ganti", onTautan = onGantiPassword)
             }
         }
-        item { TombolBahaya("Keluar dari akun", { tanyaKeluar = true }) }
+        item {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                SecondaryButton("Keluar dari akun", { tanyaKeluar = true })
+                Spacer(Modifier.height(8.dp))
+                TombolBahaya("Hapus akun", onHapusAkun)
+                Text("SemPat versi ${BuildConfig.VERSION_NAME}", style = Caption)
+            }
+        }
+    }
+
+    pesan?.let { PesanDialog(it, akun::pesanDitampilkan, judul = "Info") }
+    if (ubahNama) {
+        IsianDialog(
+            judul = "Ganti nama",
+            penjelasan = "Nama ini yang dilihat orang lain di SemPat.",
+            awal = nama,
+            contoh = "Nama atau nama usahamu",
+            tombol = "Simpan nama",
+            kapital = KeyboardCapitalization.Words,
+            periksa = { if (namaValid(it)) null else "Isi minimal dua huruf" },
+            onSimpan = {
+                ubahNama = false
+                if (it != nama) akun.ubahNama(it)
+            },
+            onTutup = { ubahNama = false },
+        )
     }
 
     if (tanyaKeluar) {
         SempatDialog(
             illustrationRes = R.drawable.ilustrasi_keluar_akun,
             title = "Keluar dari akun?",
-            message = "Kamu perlu nomor HP dan password untuk masuk lagi.",
+            message = "Untuk masuk lagi kamu perlu password, atau kode yang dikirim ke WhatsApp-mu.",
             secondaryText = "Tidak jadi",
             primaryText = "Ya, keluar",
             onPrimary = {

@@ -1,5 +1,6 @@
 package com.sempatapps.navigation
 
+import com.sempatapps.presentation.umum.AturanScreen
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -112,8 +113,10 @@ fun AppNavGraph(tujuan: String?, onTujuanDibuka: () -> Unit) {
                             popUpTo<RegisterGraph> { inclusive = true }
                         }
                     },
+                    onAturan = { navController.navigate(AturanRoute) },
                 )
             }
+            composable<AturanRoute> { AturanScreen(onKembali = { navController.popBackStack() }) }
             composable<PilihAlamatRoute> { entry ->
                 val viewModel = entry.registerViewModel(navController)
                 val awal = remember { viewModel.state.value.data.lokasi?.let { Koordinat(it.latitude, it.longitude) } }
@@ -131,6 +134,7 @@ fun AppNavGraph(tujuan: String?, onTujuanDibuka: () -> Unit) {
                 KodeVerifikasiScreen(
                     viewModel = entry.registerViewModel(navController),
                     onBackClick = { navController.popBackStack() },
+                    onGantiNomor = { navController.popBackStack<HasilKtpRoute>(inclusive = false) },
                     onKodeBenar = { navController.navigate(BuatPasswordRoute) },
                 )
             }

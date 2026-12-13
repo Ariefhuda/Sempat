@@ -162,7 +162,9 @@ private fun HasilKtpContent(
         ) {
             Spacer(Modifier.height(6.dp))
             BackButton(onBackClick = onBackClick)
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(12.dp))
+            LangkahDaftar(2)
+            Spacer(Modifier.height(16.dp))
             Text(if (isiManual) "Data diri" else "Hasil baca KTP", style = Heading2, color = PrimaryDark)
             Text(if (isiManual) "Cukup nama dan nomor HP yang aktif." else "Periksa datanya. Tekan yang salah untuk memperbaiki.", style = Body)
 

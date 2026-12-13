@@ -1,7 +1,12 @@
 package com.sempatapps.presentation.penerima
 
+import androidx.compose.runtime.remember
+import com.sempatapps.domain.model.waktuServer
+import com.sempatapps.domain.model.pilihanKapan
+import java.time.Instant
+import com.sempatapps.core.designsystem.component.TautanTeks
+import com.sempatapps.core.designsystem.component.PesanDialog
 import com.sempatapps.core.designsystem.component.kerangkaDetail
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -36,7 +41,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -260,20 +264,13 @@ class PanganViewModel @Inject constructor(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PanganScreen(onKembali: () -> Unit, onPengambilan: (String) -> Unit, viewModel: PanganViewModel = hiltViewModel()) {
-    val context = LocalContext.current
+fun PanganScreen(onKembali: () -> Unit, onPengambilan: (String) -> Unit, onLapor: (String) -> Unit, viewModel: PanganViewModel = hiltViewModel()) {
     val isi by viewModel.isi.collectAsStateWithLifecycle()
     val mengirim by viewModel.mengirim.collectAsStateWithLifecycle()
     val galat by viewModel.galat.collectAsStateWithLifecycle()
     var meminta by rememberSaveable { mutableStateOf(false) }
     var terkirim by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { viewModel.muatUlang() }
-    LaunchedEffect(galat) {
-        galat?.let {
-            Toast.makeText(context, it, Toast.LENGTH_LONG).show()
-            viewModel.galatDitampilkan()
-        }
-    }
     val s = isi.isiAtauNull
 
     LayarSempat(
@@ -333,12 +330,15 @@ fun PanganScreen(onKembali: () -> Unit, onPengambilan: (String) -> Unit, viewMod
                     BarisInfo(Icons.Outlined.Shield, "Periksa sebelum makan", keterangan = "Cium baunya dan lihat kondisinya saat mengambil. Kalau ragu, jangan dimakan.")
                 }
             }
+            item { TautanTeks("Ada yang aneh? Laporkan pangan ini", { onLapor(d.id) }) }
         }
     }
 
+    galat?.let { PesanDialog(it, viewModel::galatDitampilkan) }
+
     if (meminta) {
         ModalBottomSheet(onDismissRequest = { meminta = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Canvas) {
-            FormMinta(mengirim) { pesan ->
+            FormMinta(mengirim, waktuServer(s?.donasi?.batasAmbil.orEmpty())) { pesan ->
                 viewModel.minta(pesan) { id ->
                     meminta = false
                     terkirim = id
@@ -362,11 +362,10 @@ fun PanganScreen(onKembali: () -> Unit, onPengambilan: (String) -> Unit, viewMod
     }
 }
 
-private val KAPAN = listOf("Secepatnya", "Siang ini", "Sore ini", "Malam ini")
-
 @Composable
-private fun FormMinta(mengirim: Boolean, onKirim: (String) -> Unit) {
-    var kapan by rememberSaveable { mutableStateOf(KAPAN.first()) }
+private fun FormMinta(mengirim: Boolean, batas: Instant?, onKirim: (String) -> Unit) {
+    val pilihan = remember(batas) { pilihanKapan(batas ?: Instant.now()) }
+    var kapan by rememberSaveable { mutableStateOf(pilihan.first()) }
     var pesan by rememberSaveable { mutableStateOf("") }
     Column(
         Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding().imePadding().padding(bottom = 20.dp),
@@ -374,9 +373,11 @@ private fun FormMinta(mengirim: Boolean, onKirim: (String) -> Unit) {
     ) {
         Text("Minta pangan ini", style = Heading3)
         Text("Kira-kira kapan kamu ambil?", style = BodyBold, color = Ink)
-        KAPAN.chunked(2).forEach { baris ->
+        batas?.let { Text("Pangan ini bisa diambil sampai ${tulisWaktu(it)}.", style = Body) }
+        pilihan.chunked(2).forEach { baris ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 baris.forEach { k -> PilihanPil(k, kapan == k, { kapan = k }, Modifier.weight(1f)) }
+                if (baris.size == 1) Spacer(Modifier.weight(1f))
             }
         }
         Text("Pesan untuk donatur (boleh kosong)", style = BodyBold, color = Ink)

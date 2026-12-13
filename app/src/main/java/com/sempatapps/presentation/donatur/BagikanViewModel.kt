@@ -1,5 +1,9 @@
 package com.sempatapps.presentation.donatur
 
+import com.sempatapps.data.remote.DonasiDto
+import com.sempatapps.navigation.BagikanGraph
+import androidx.navigation.toRoute
+import androidx.lifecycle.SavedStateHandle
 import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
@@ -69,6 +73,8 @@ data class IsianDonasi(
     val galat: String? = null,
     /** Terisi setelah berhasil dikirim. */
     val idTerkirim: String? = null,
+    /** true = isinya disalin dari donasi lama lewat "Bagikan lagi". */
+    val disalin: Boolean = false,
 ) {
     private val angka: Double? get() = jumlah.replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 && it <= 1000 }
     val beratGram: Int? get() = angka?.let { (it * satuan.gram).roundToInt().coerceIn(1, 1_000_000) }
@@ -76,6 +82,21 @@ data class IsianDonasi(
     val perkiraanBerat: String? get() = beratGram?.takeIf { satuan != Satuan.KG }?.let { "Sekitar ${tulisBerat(it.toLong())}" }
 
     val layak get() = masihLayak && belumKedaluwarsa && disimpanBersih
+
+    /** Isi ulang dari donasi yang dulu. Foto dan waktunya tidak ikut: harus sesuai keadaan sekarang. */
+    fun disalinDari(d: DonasiDto): IsianDonasi {
+        val satuanLama = Satuan.entries.firstOrNull { d.jumlah.endsWith(" ${it.nama}") }
+        return copy(
+            disalin = true,
+            nama = d.nama,
+            kategori = Kategori.dari(d.kategori),
+            jumlah = if (satuanLama != null) d.jumlah.removeSuffix(" ${satuanLama.nama}").trim() else "",
+            satuan = satuanLama ?: satuan,
+            catatan = d.catatan.replace(CATATAN_DIBUAT, ""),
+            lokasi = LokasiDto(d.latitude, d.longitude, d.alamatAmbil, d.patokan),
+            radiusKm = d.radiusKm,
+        )
+    }
 
     /** Yang masih kurang di [langkah] ini, ditulis di bawah tombol supaya jelas kenapa belum bisa lanjut. */
     fun kurang(sekarang: Instant = Instant.now()): String? = when (langkah) {
@@ -97,8 +118,18 @@ data class IsianDonasi(
     }
 }
 
+/** Kalimat yang ditambahkan sendiri waktu donasi dikirim, lihat [BagikanViewModel.kirim]. */
+private val CATATAN_DIBUAT = Regex("^Dibuat (baru saja|hari ini|kemarin)\\.\\s*")
+
+/** Batas ambil dari jam yang dipilih; kalau jamnya sudah lewat hari ini berarti besok. */
+internal fun batasDariJam(jam: Int, menit: Int, sekarang: ZonedDateTime = ZonedDateTime.now(ZoneId.systemDefault())): Instant {
+    val pilihan = sekarang.with(LocalTime.of(jam, menit))
+    return (if (pilihan.isAfter(sekarang)) pilihan else pilihan.plusDays(1)).toInstant()
+}
+
 @HiltViewModel
 class BagikanViewModel @Inject constructor(
+    simpanan: SavedStateHandle,
     @ApplicationContext private val context: Context,
     private val repository: SempatRepository,
     private val lokasi: LokasiPengguna,
@@ -110,6 +141,9 @@ class BagikanViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             _isian.update { it.copy(radiusKm = lokasi.radiusKm.first().coerceAtLeast(3)) }
+            simpanan.toRoute<BagikanGraph>().ulangDari?.let { lama ->
+                runCatching { repository.pakai { donasi(it, lama) } }.onSuccess { d -> _isian.update { it.disalinDari(d) } }
+            }
             val alamat = runCatching { repository.pakai { profilSaya(it) } }.getOrNull()?.lokasi
             if (alamat != null) _isian.update { if (it.lokasi == null) it.copy(lokasi = alamat) else it }
         }
@@ -159,13 +193,7 @@ class BagikanViewModel @Inject constructor(
         }
     }
 
-    /** Batas ambil dari jam yang dipilih; kalau jamnya sudah lewat hari ini berarti besok. */
-    fun pilihJam(jam: Int, menit: Int) {
-        val sekarang = ZonedDateTime.now(ZoneId.systemDefault())
-        var pilihan = sekarang.with(LocalTime.of(jam, menit))
-        if (!pilihan.isAfter(sekarang)) pilihan = pilihan.plusDays(1)
-        ubah { it.copy(batas = pilihan.toInstant()) }
-    }
+    fun pilihBatas(batas: Instant) = ubah { it.copy(batas = batas) }
 
     fun pilihLama(jam: Long) = ubah { it.copy(batas = Instant.now().plus(Duration.ofHours(jam))) }
 

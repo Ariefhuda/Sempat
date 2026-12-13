@@ -88,6 +88,7 @@ fun LoginScreen(
             },
             onLanjut = viewModel::masukPakaiKode,
             onBackClick = viewModel::tutupIsiKode,
+            onGantiNomor = viewModel::tutupIsiKode,
         )
     } else {
         LoginContent(
@@ -105,7 +106,7 @@ fun LoginScreen(
         SempatDialog(
             illustrationRes = R.drawable.ilustrasi_masuk_berhasil,
             title = "Berhasil masuk",
-            message = "Selamat datang! Mulai sekarang kamu tidak perlu masuk lagi di HP ini.",
+            message = if (state.isiKode) "Kalau tadi lupa password, ganti yang baru di Profil." else "Selamat datang! Mulai sekarang kamu tidak perlu masuk lagi di HP ini.",
             primaryText = "Mulai",
             onPrimary = { onMulai(peran) },
             onDismiss = { onMulai(peran) },
@@ -146,7 +147,7 @@ private fun LoginContent(
                 Spacer(Modifier.height(16.dp))
                 Text("Selamat datang kembali", style = Heading2, color = Primary)
                 Spacer(Modifier.height(2.dp))
-                Text("Masuk pakai nomor HP dan password. Lupa password? Pakai kode OTP saja.", style = Body, color = Muted)
+                Text("Lupa password? Cukup isi nomor HP, lalu pilih kode WhatsApp.", style = Body, color = Muted)
 
                 Spacer(Modifier.height(32.dp))
                 KolomNoHp(state.noHp, onNoHpChange, cekIsian = state.cekIsian)
@@ -180,7 +181,7 @@ private fun LoginContent(
                     enabled = !state.sedangProses,
                 )
                 Spacer(Modifier.height(12.dp))
-                SecondaryButton(text = "Masuk pakai kode OTP", onClick = onMasukOtp, enabled = !state.sedangProses)
+                SecondaryButton(text = "Masuk pakai kode WhatsApp", onClick = onMasukOtp, enabled = !state.sedangProses)
                 Spacer(Modifier.height(12.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),

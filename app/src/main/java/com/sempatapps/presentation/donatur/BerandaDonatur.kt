@@ -1,5 +1,10 @@
 package com.sempatapps.presentation.donatur
 
+import kotlinx.coroutines.flow.drop
+import com.sempatapps.presentation.umum.rememberNotifikasiNyala
+import com.sempatapps.presentation.umum.KartuNotifikasiMati
+import com.sempatapps.presentation.umum.KartuCaraPakai
+import com.sempatapps.domain.model.HomeRole
 import com.sempatapps.core.designsystem.component.kerangkaBerandaDonatur
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -66,6 +71,7 @@ data class IsiBerandaDonatur(
     val sekitar: List<OrangSekitarDto>,
     val ringkasan: RingkasanDonaturDto,
     val notifikasiBaru: Int,
+    val chatBaru: Int,
 )
 
 @HiltViewModel
@@ -80,6 +86,10 @@ class BerandaDonaturViewModel @Inject constructor(
     private val _isi = MutableStateFlow<Muat<IsiBerandaDonatur>>(Muat.Memuat)
     val isi = _isi.asStateFlow()
 
+    init {
+        viewModelScope.launch { pencari.diganti.drop(1).collect { muatUlang() } }
+    }
+
     suspend fun muatUlang() {
         val titik = runCatching { pencari.perbarui() }.getOrNull()?.titik
         val km = lokasi.radiusKm.first()
@@ -90,6 +100,7 @@ class BerandaDonaturViewModel @Inject constructor(
                     sekitar = orangSekitar(t, titik?.latitude, titik?.longitude, km),
                     ringkasan = ringkasanDonatur(t),
                     notifikasiBaru = notifikasiSaya(t).count { !it.dibaca },
+                    chatBaru = daftarChat(t).sumOf { it.belumDibaca },
                 )
             }
         }
@@ -108,6 +119,8 @@ fun BerandaDonaturScreen(
     onPangan: () -> Unit,
     onDonasi: (String) -> Unit,
     onNotifikasi: () -> Unit,
+    onChat: () -> Unit,
+    onPertanyaan: () -> Unit,
     onUbahAlamat: () -> Unit,
     viewModel: BerandaDonaturViewModel = hiltViewModel(),
 ) {
@@ -116,6 +129,8 @@ fun BerandaDonaturScreen(
     val titik by viewModel.titik.collectAsStateWithLifecycle()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(Unit) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { viewModel.muatUlang() } }
+
+    val notifikasiNyala = rememberNotifikasiNyala()
 
     LayarBeranda(
         gelap = true,
@@ -129,6 +144,8 @@ fun BerandaDonaturScreen(
                 keterangan = "Penerima dalam $radius km",
                 notifikasiBaru = (isi as? Muat.Siap)?.isi?.notifikasiBaru ?: 0,
                 onNotifikasi = onNotifikasi,
+                chatBaru = (isi as? Muat.Siap)?.isi?.chatBaru ?: 0,
+                onChat = onChat,
                 onUbahAlamat = onUbahAlamat,
             )
         },
@@ -140,8 +157,10 @@ fun BerandaDonaturScreen(
                 PrimaryButton("Mulai berbagi", onBagikan, ikon = Icons.Outlined.VolunteerActivism)
             }
         }
+        if (!notifikasiNyala) item(key = "notif-mati") { KartuNotifikasiMati(HomeRole.DONOR) }
         kalauSiap(isi, viewModel::cobaLagi, kerangka = { kerangkaBerandaDonatur() }) { s ->
-            val berjalan = s.donasi.filter { it.status == "TERSEDIA" || it.status == "DIPROSES" }
+            if (s.donasi.isEmpty()) item(key = "cara") { KartuCaraPakai(HomeRole.DONOR, onPertanyaan) }
+            val berjalan = s.donasi.filter { it.berjalan }.sortedByDescending { it.urutanPenting }
             if (berjalan.isNotEmpty()) {
                 item(key = "j-berjalan") { JudulBagian("Donasi berjalan", tautan = "Lihat semua", onTautan = onPangan) }
                 items(berjalan.take(3), key = { "d-${it.id}" }) { d -> KartuDonasi(d) { onDonasi(d.id) } }
@@ -194,14 +213,29 @@ fun KartuDonasi(d: DonasiDto, onClick: () -> Unit) {
         onClick = onClick,
     ) {
         when {
-            d.status == "TERSEDIA" && d.permintaanMenunggu > 0 -> LabelStatus("${d.permintaanMenunggu} permintaan menunggu", NadaLabel.HANGAT)
+            d.status == "DIHAPUS" -> LabelStatus("Dihapus pengelola", NadaLabel.MERAH)
+            d.disembunyikan -> LabelStatus("Sedang diperiksa", NadaLabel.ABU)
+            d.status == "DIPROSES" && d.lewatBatas() -> LabelStatus("Sudah diambil? Kabari", NadaLabel.HANGAT)
+            d.status == "HABIS" -> LabelStatus("Waktu ambil habis", NadaLabel.ABU)
+            d.status == "TERSEDIA" && d.permintaanMenunggu > 0 -> LabelStatus("${d.permintaanMenunggu} orang meminta", NadaLabel.HANGAT)
             d.status == "TERSEDIA" && d.lewatBatas() -> LabelStatus("Waktu ambil habis", NadaLabel.ABU)
-            d.status == "TERSEDIA" -> LabelStatus("Belum ada yang meminta")
+            d.status == "TERSEDIA" -> LabelStatus("Belum diminta")
             d.status == "DIPROSES" -> LabelStatus("Akan diambil", NadaLabel.BIRU)
             d.status == "SELESAI" -> LabelStatus("Selesai")
             else -> LabelStatus("Dibatalkan", NadaLabel.ABU)
         }
     }
+}
+
+/** Masih perlu diperhatikan donatur. Yang waktunya habis tanpa peminta masuk Riwayat. */
+internal val DonasiDto.berjalan get() = status == "TERSEDIA" || status == "DIPROSES"
+
+/** Yang menunggu tindakan donatur naik ke atas: permintaan belum dijawab, lalu pengambilan yang belum ada kabarnya. */
+internal val DonasiDto.urutanPenting get() = when {
+    status == "TERSEDIA" && permintaanMenunggu > 0 -> 3
+    status == "DIPROSES" && lewatBatas() -> 2
+    status == "DIPROSES" -> 1
+    else -> 0
 }
 
 internal fun DonasiDto.lewatBatas(): Boolean =

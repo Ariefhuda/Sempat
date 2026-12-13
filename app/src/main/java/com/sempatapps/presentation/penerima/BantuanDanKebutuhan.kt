@@ -124,6 +124,8 @@ fun BantuanScreen(onCari: () -> Unit, onPengambilan: (String) -> Unit, viewModel
                         "DISETUJUI" -> LabelStatus("Ambil sebelum ${d?.batasAmbil?.let(::tulisWaktu) ?: "-"}", NadaLabel.BIRU)
                         "DITERIMA" -> LabelStatus("Sudah diterima")
                         "DITOLAK" -> LabelStatus("Tidak disetujui", NadaLabel.ABU)
+                        "HABIS" -> LabelStatus("Waktu habis", NadaLabel.ABU)
+                        "TIDAK_DATANG" -> LabelStatus("Tidak diambil", NadaLabel.ABU)
                         else -> LabelStatus("Dibatalkan", NadaLabel.ABU)
                     }
                 }

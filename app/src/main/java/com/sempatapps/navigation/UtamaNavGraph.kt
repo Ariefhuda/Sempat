@@ -1,15 +1,32 @@
 package com.sempatapps.navigation
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.Box
+import com.sempatapps.core.designsystem.component.LocalRuangNavbar
+import androidx.navigation.toRoute
+import com.sempatapps.presentation.akun.HapusAkunScreen
+import com.sempatapps.presentation.akun.GantiPasswordScreen
+import com.sempatapps.presentation.umum.TitikTerpilih
+import com.sempatapps.presentation.umum.JenisLapor
+import com.sempatapps.presentation.umum.LaporScreen
+import com.sempatapps.presentation.umum.AturanScreen
+import com.sempatapps.presentation.umum.PilihanTempatCari
+import com.sempatapps.presentation.umum.PitaTanpaInternet
+import com.sempatapps.core.util.rememberAdaInternet
+import com.sempatapps.core.designsystem.component.IsianDialog
+import com.sempatapps.core.designsystem.component.SempatDialog
+import com.sempatapps.R
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ListAlt
 import androidx.compose.material.icons.outlined.Home
@@ -85,15 +102,17 @@ class UtamaViewModel @Inject constructor(
     private val _ringkasan = MutableStateFlow<String?>(null)
     val ringkasan = _ringkasan.asStateFlow()
 
-    private val _sesiHabis = MutableStateFlow(false)
+    /** Kenapa harus masuk lagi; null = sesinya masih berlaku. */
+    private val _sesiHabis = MutableStateFlow<String?>(null)
     val sesiHabis = _sesiHabis.asStateFlow()
 
     init {
         viewModelScope.launch { push.daftarkan() }
         viewModelScope.launch {
-            repository.sesiBerakhir.collect {
+            repository.sesiBerakhir.collect { sebab ->
                 sessions.hapus()
-                _sesiHabis.value = true
+                // Permintaan lain yang menyusul gagal karena sesinya sudah kosong; sebab yang pertama yang benar.
+                _sesiHabis.compareAndSet(null, sebab)
             }
         }
     }
@@ -143,7 +162,8 @@ fun SempatUtama(peran: HomeRole, tujuan: String?, onTujuanDibuka: () -> Unit, on
     val tabAktif = tab.indexOfFirst { t -> entri?.destination?.hasRoute(t.rute::class) == true }
 
     MintaIzinNotifikasi()
-    LaunchedEffect(sesiHabis) { if (sesiHabis) onKeluar() }
+    var pilihTempat by rememberSaveable { mutableStateOf(false) }
+    val adaInternet by rememberAdaInternet()
     LaunchedEffect(tujuan, entri != null) {
         if (tujuan != null && entri != null) {
             nav.bukaTujuan(tujuan, peran)
@@ -153,83 +173,147 @@ fun SempatUtama(peran: HomeRole, tujuan: String?, onTujuanDibuka: () -> Unit, on
 
     val keTab: (Any) -> Unit = { nav.bukaTab(it) }
     val kembali: () -> Unit = { nav.popBackStack() }
+    val hubungi: () -> Unit = { nav.navigate(LaporRoute(JenisLapor.HUBUNGI)) }
+    val laporOrang: (String) -> Unit = { nav.navigate(LaporRoute(JenisLapor.ORANG, it)) }
 
-    // Di layar utama, jarak untuk tombol navigasi HP sudah diurus navbar.
-    val sisaBawah = Modifier.consumeWindowInsets(if (tabAktif >= 0) WindowInsets.navigationBars else WindowInsets(0, 0, 0, 0))
-    Column(Modifier.fillMaxSize().background(Canvas)) {
-        NavHost(nav, startDestination = BerandaRoute, modifier = Modifier.weight(1f).then(sisaBawah)) {
+    // Navbar melayang di atas isi, jadi tingginya diukur lalu diberitahukan ke layar yang memakainya.
+    var tinggiNavbar by remember { mutableStateOf(96.dp) }
+    val kepadatan = LocalDensity.current
+    val denganNavbar: @Composable (@Composable () -> Unit) -> Unit = { isi ->
+        CompositionLocalProvider(LocalRuangNavbar provides tinggiNavbar, content = isi)
+    }
+    Box(Modifier.fillMaxSize().background(Canvas)) {
+        NavHost(nav, startDestination = BerandaRoute, modifier = Modifier.fillMaxSize()) {
             composable<BerandaRoute> {
-                if (donatur) {
-                    BerandaDonaturScreen(
-                        nama = nama,
-                        onBagikan = { nav.navigate(BagikanGraph) },
-                        onSekitar = { keTab(SekitarRoute) },
-                        onPangan = { keTab(PanganSayaRoute) },
-                        onDonasi = { nav.navigate(DonasiRoute(it)) },
-                        onNotifikasi = { nav.navigate(NotifikasiRoute) },
-                        onUbahAlamat = { nav.navigate(UbahAlamatRoute) },
-                    )
-                } else {
-                    BerandaPenerimaScreen(
-                        nama = nama,
-                        onPangan = { nav.navigate(PanganRoute(it)) },
-                        onCari = {
-                            utama.saringanCari.kategori.value = it
-                            keTab(CariRoute)
-                        },
-                        onPeta = { nav.navigate(SekitarRoute) },
-                        onPengambilan = { nav.navigate(PengambilanRoute(it)) },
-                        onKebutuhan = { nav.navigate(KebutuhanRoute) },
-                        onNotifikasi = { nav.navigate(NotifikasiRoute) },
-                        onUbahAlamat = { nav.navigate(UbahAlamatRoute) },
-                    )
+                denganNavbar {
+                    if (donatur) {
+                        BerandaDonaturScreen(
+                            nama = nama,
+                            onBagikan = { nav.navigate(BagikanGraph()) },
+                            onSekitar = { keTab(SekitarRoute) },
+                            onPangan = { keTab(PanganSayaRoute) },
+                            onDonasi = { nav.navigate(DonasiRoute(it)) },
+                            onNotifikasi = { nav.navigate(NotifikasiRoute) },
+                            onChat = { nav.navigate(DaftarChatRoute) },
+                            onPertanyaan = { nav.navigate(PertanyaanRoute) },
+                            onUbahAlamat = { pilihTempat = true },
+                        )
+                    } else {
+                        BerandaPenerimaScreen(
+                            nama = nama,
+                            onPangan = { nav.navigate(PanganRoute(it)) },
+                            onCari = {
+                                utama.saringanCari.kategori.value = it
+                                keTab(CariRoute)
+                            },
+                            onPeta = { nav.navigate(SekitarRoute) },
+                            onPengambilan = { nav.navigate(PengambilanRoute(it)) },
+                            onKebutuhan = { nav.navigate(KebutuhanRoute) },
+                            onNotifikasi = { nav.navigate(NotifikasiRoute) },
+                            onChat = { nav.navigate(DaftarChatRoute) },
+                            onPertanyaan = { nav.navigate(PertanyaanRoute) },
+                            onUbahAlamat = { pilihTempat = true },
+                        )
+                    }
                 }
             }
             composable<SekitarRoute> {
-                SekitarScreen(
-                    peran = peran,
-                    onKembali = kembali.takeIf { !donatur },
-                    onBagikan = { nav.navigate(BagikanGraph) },
-                    onBukaPangan = { nav.navigate(PanganRoute(it)) },
-                )
+                // Tab untuk donatur, layar biasa untuk penerima.
+                CompositionLocalProvider(LocalRuangNavbar provides if (donatur) tinggiNavbar else 0.dp) {
+                    SekitarScreen(
+                        peran = peran,
+                        onKembali = kembali.takeIf { !donatur },
+                        onBagikan = { nav.navigate(BagikanGraph()) },
+                        onBukaPangan = { nav.navigate(PanganRoute(it)) },
+                    )
+                }
             }
             composable<PanganSayaRoute> {
-                PanganSayaScreen(onBagikan = { nav.navigate(BagikanGraph) }, onDonasi = { nav.navigate(DonasiRoute(it)) })
+                denganNavbar {
+                    PanganSayaScreen(onBagikan = { nav.navigate(BagikanGraph()) }, onDonasi = { nav.navigate(DonasiRoute(it)) })
+                }
             }
             composable<CariRoute> {
-                CariScreen(onPangan = { nav.navigate(PanganRoute(it)) }, onPeta = { nav.navigate(SekitarRoute) })
+                denganNavbar {
+                    CariScreen(onPangan = { nav.navigate(PanganRoute(it)) }, onPeta = { nav.navigate(SekitarRoute) })
+                }
             }
             composable<BantuanRoute> {
-                BantuanScreen(onCari = { keTab(CariRoute) }, onPengambilan = { nav.navigate(PengambilanRoute(it)) })
+                denganNavbar {
+                    BantuanScreen(onCari = { keTab(CariRoute) }, onPengambilan = { nav.navigate(PengambilanRoute(it)) })
+                }
             }
             composable<ProfilRoute> {
-                LaunchedEffect(Unit) { if (donatur) utama.muatRingkasan() }
-                ProfilScreen(
-                    peran = peran,
-                    akun = akun,
-                    ringkasan = ringkasan,
-                    onUbahAlamat = { nav.navigate(UbahAlamatRoute) },
-                    onChat = { nav.navigate(DaftarChatRoute) },
-                    onPertanyaan = { nav.navigate(PertanyaanRoute) },
-                    onKebutuhan = { nav.navigate(KebutuhanRoute) },
-                    onKeluar = onKeluar,
-                )
+                denganNavbar {
+                    LaunchedEffect(Unit) { if (donatur) utama.muatRingkasan() }
+                    ProfilScreen(
+                        peran = peran,
+                        akun = akun,
+                        ringkasan = ringkasan,
+                        onUbahAlamat = { nav.navigate(UbahAlamatRoute()) },
+                        onChat = { nav.navigate(DaftarChatRoute) },
+                        onPertanyaan = { nav.navigate(PertanyaanRoute) },
+                        onKebutuhan = { nav.navigate(KebutuhanRoute) },
+                        onGantiPassword = { nav.navigate(GantiPasswordRoute) },
+                        onHubungi = hubungi,
+                        onAturan = { nav.navigate(AturanRoute) },
+                        onHapusAkun = { nav.navigate(HapusAkunRoute) },
+                        onKeluar = onKeluar,
+                    )
+                }
             }
 
-            composable<DonasiRoute> { DonasiScreen(kembali, onPengambilan = { nav.navigate(PengambilanRoute(it)) }) }
-            composable<PanganRoute> { PanganScreen(kembali, onPengambilan = { nav.navigate(PengambilanRoute(it)) }) }
-            composable<PengambilanRoute> { PengambilanScreen(peran, kembali, onChat = { nav.navigate(ChatRoute(it)) }) }
+            composable<DonasiRoute> {
+                DonasiScreen(
+                    kembali,
+                    onPengambilan = { nav.navigate(PengambilanRoute(it)) },
+                    onBagikanLagi = { nav.navigate(BagikanGraph(ulangDari = it)) },
+                )
+            }
+            composable<PanganRoute> {
+                PanganScreen(
+                    kembali,
+                    onPengambilan = { nav.navigate(PengambilanRoute(it)) },
+                    onLapor = { nav.navigate(LaporRoute(JenisLapor.PANGAN, it)) },
+                )
+            }
+            composable<PengambilanRoute> { PengambilanScreen(peran, kembali, onChat = { nav.navigate(ChatRoute(it)) }, onLapor = laporOrang) }
             composable<KebutuhanRoute> { KebutuhanScreen(kembali) }
             composable<DaftarChatRoute> { DaftarChatScreen(kembali, onBuka = { nav.navigate(ChatRoute(it)) }) }
-            composable<ChatRoute> { ChatScreen(kembali) }
+            composable<ChatRoute> { ChatScreen(kembali, onLapor = laporOrang) }
             composable<NotifikasiRoute> { NotifikasiScreen(kembali, onBuka = { nav.bukaTujuan(it, peran) }) }
-            composable<PertanyaanRoute> { PertanyaanUmumScreen(peran, kembali) }
-            composable<UbahAlamatRoute> {
-                val profil by akun.profil.collectAsStateWithLifecycle()
-                PilihTitikScreen("Pilih alamatmu", awal = null, onKembali = kembali, onPilih = { pilihan ->
-                    akun.ubahLokasi(LokasiDto(pilihan.titik.latitude, pilihan.titik.longitude, pilihan.alamat.teks, profil?.lokasi?.patokan.orEmpty()))
-                    kembali()
-                })
+            composable<PertanyaanRoute> { PertanyaanUmumScreen(peran, kembali, hubungi) }
+            composable<AturanRoute> { AturanScreen(kembali) }
+            composable<LaporRoute> { e ->
+                val rute = e.toRoute<LaporRoute>()
+                LaporScreen(rute.jenis, rute.id, kembali)
+            }
+            composable<GantiPasswordRoute> { GantiPasswordScreen(kembali) }
+            composable<HapusAkunRoute> {
+                HapusAkunScreen(kembali, onTerhapus = { akun.keluar(onKeluar) }, onGantiPassword = { nav.navigate(GantiPasswordRoute) })
+            }
+            composable<UbahAlamatRoute> { e ->
+                val untukMencari = e.toRoute<UbahAlamatRoute>().untukMencari
+                val awal = remember { akun.profil.value?.lokasi?.let { Koordinat(it.latitude, it.longitude) } }
+                // Patokan rumah lama tidak berlaku di alamat baru, jadi selalu ditanyakan lagi.
+                var dipilih by remember { mutableStateOf<TitikTerpilih?>(null) }
+                PilihTitikScreen("Pilih alamatmu", awal = awal, onKembali = kembali, onPilih = { dipilih = it })
+                dipilih?.let { pilihan ->
+                    IsianDialog(
+                        judul = "Ada patokannya?",
+                        penjelasan = "${pilihan.alamat.teks}. Patokan memudahkan orang menemukan tempatmu. Boleh dikosongkan.",
+                        awal = "",
+                        contoh = "Contoh: pagar hijau, sebelah masjid",
+                        tombol = "Simpan alamat",
+                        maks = 200,
+                        onSimpan = { patokan ->
+                            akun.ubahLokasi(LokasiDto(pilihan.titik.latitude, pilihan.titik.longitude, pilihan.alamat.teks, patokan), untukMencari)
+                            dipilih = null
+                            kembali()
+                        },
+                        onTutup = { dipilih = null },
+                    )
+                }
             }
 
             navigation<BagikanGraph>(startDestination = BagikanRoute) {
@@ -238,7 +322,7 @@ fun SempatUtama(peran: HomeRole, tujuan: String?, onTujuanDibuka: () -> Unit, on
                         viewModel = e.bagikanViewModel(nav),
                         onKeluar = kembali,
                         onPilihTempat = { nav.navigate(BagikanTempatRoute) },
-                        onTerkirim = { id -> nav.navigate(DonasiRoute(id)) { popUpTo(BagikanGraph) { inclusive = true } } },
+                        onTerkirim = { id -> nav.navigate(DonasiRoute(id)) { popUpTo<BagikanGraph> { inclusive = true } } },
                     )
                 }
                 composable<BagikanTempatRoute> { e ->
@@ -255,8 +339,37 @@ fun SempatUtama(peran: HomeRole, tujuan: String?, onTujuanDibuka: () -> Unit, on
         }
         // Navbar hanya di layar utama; di layar lain tempatnya dipakai tombol utama layar itu.
         if (tabAktif >= 0) {
-            SempatBottomBar(tab.map { it.item }, tabAktif, onPilih = { keTab(tab[it].rute) })
+            Column(Modifier.align(Alignment.BottomCenter).onSizeChanged { tinggiNavbar = with(kepadatan) { it.height.toDp() } }) {
+                if (!adaInternet) PitaTanpaInternet()
+                SempatBottomBar(tab.map { it.item }, tabAktif, onPilih = { keTab(tab[it].rute) })
+            }
         }
+    }
+
+    if (pilihTempat) {
+        PilihanTempatCari(
+            lokasiHpMati = akun::lokasiHpMati,
+            onPakaiHp = {
+                pilihTempat = false
+                akun.cariDariHp()
+            },
+            onPakaiAlamat = {
+                pilihTempat = false
+                nav.navigate(UbahAlamatRoute(untukMencari = true))
+            },
+            onTutup = { pilihTempat = false },
+        )
+    }
+    sesiHabis?.let { sebab ->
+        SempatDialog(
+            illustrationRes = R.drawable.ilustrasi_keluar_akun,
+            title = "Kamu perlu masuk lagi",
+            message = sebab,
+            primaryText = "Mengerti",
+            onPrimary = { akun.keluar(onKeluar) },
+            onDismiss = {},
+            dismissible = false,
+        )
     }
 }
 

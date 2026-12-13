@@ -1,13 +1,12 @@
 package com.sempatapps.presentation.akun
 
+import com.sempatapps.data.location.LokasiPengguna
 import android.content.Context
-import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sempatapps.data.local.SessionStore
 import com.sempatapps.data.remote.LokasiDto
 import com.sempatapps.data.remote.ProfilDto
-import com.sempatapps.core.util.perkecilFoto
 import com.sempatapps.data.location.PencariTitik
 import com.sempatapps.data.repository.pesanPengguna
 import com.sempatapps.push.PendaftarPush
@@ -39,6 +38,7 @@ class AkunViewModel @Inject constructor(
     private val api: SempatApi,
     private val push: PendaftarPush,
     private val pencariTitik: PencariTitik,
+    private val lokasiHp: LokasiPengguna,
 ) : ViewModel() {
 
     /** Nama dari sesi login; kosong kalau belum termuat. */
@@ -56,7 +56,7 @@ class AkunViewModel @Inject constructor(
     private val _sedangProses = MutableStateFlow(false)
     val sedangProses = _sedangProses.asStateFlow()
 
-    /** Pesan singkat untuk ditampilkan (Toast). Dibaca sekali lalu [pesanDitampilkan]. */
+    /** Pesan untuk ditampilkan. Dibaca sekali lalu [pesanDitampilkan]. */
     private val _pesan = MutableStateFlow<String?>(null)
     val pesan = _pesan.asStateFlow()
 
@@ -87,16 +87,14 @@ class AkunViewModel @Inject constructor(
         _pesan.value = null
     }
 
-    /** Foto dari galeri/kamera → diperkecil, disimpan di HP, lalu diunggah ke server. */
-    fun gantiFoto(uri: Uri) {
+    /** Foto yang sudah diatur letaknya → disimpan di HP, lalu diunggah ke server. */
+    fun gantiFoto(jpeg: ByteArray?) {
+        if (jpeg == null) {
+            _pesan.value = "Foto tidak bisa dibuka. Coba foto lain."
+            return
+        }
         viewModelScope.launch {
             _sedangProses.value = true
-            val jpeg = perkecilFoto(context, uri, SISI_MAKS)
-            if (jpeg == null) {
-                _pesan.value = "Foto tidak bisa dibuka. Coba foto lain."
-                _sedangProses.value = false
-                return@launch
-            }
             withContext(Dispatchers.IO) {
                 fileFoto.writeBytes(jpeg)
                 fileBelumTerunggah.createNewFile()
@@ -123,14 +121,43 @@ class AkunViewModel @Inject constructor(
         }
     }
 
-    /** Ganti alamat akun dengan titik yang dipilih di peta. */
-    fun ubahLokasi(lokasi: LokasiDto) {
+    fun ubahNama(nama: String) {
+        viewModelScope.launch {
+            val sesi = sessionStore.ambil() ?: return@launch
+            _sedangProses.value = true
+            runCatching { api.ubahNama(sesi.token, nama) }
+                .onSuccess {
+                    setProfil(it)
+                    sessionStore.gantiNama(it.nama)
+                    _pesan.value = "Nama sudah diganti"
+                }
+                .onFailure { _pesan.value = it.pesanPengguna() }
+            _sedangProses.value = false
+        }
+    }
+
+    /** "Cari dari mana?" → posisi HP sekarang. */
+    fun cariDariHp() {
+        viewModelScope.launch {
+            lokasiHp.ubahPakaiGps(true)
+            pencariTitik.lupakan()
+        }
+    }
+
+    fun lokasiHpMati() = lokasiHp.adaIzin() && !lokasiHp.gpsNyala()
+
+    /**
+     * Ganti alamat akun dengan titik yang dipilih di peta.
+     * @param untukMencari true = jarak dihitung dari alamat ini, bukan lagi dari posisi HP.
+     */
+    fun ubahLokasi(lokasi: LokasiDto, untukMencari: Boolean) {
         viewModelScope.launch {
             val sesi = sessionStore.ambil() ?: return@launch
             _sedangProses.value = true
             runCatching { api.ubahLokasi(sesi.token, lokasi) }
                 .onSuccess {
                     setProfil(it)
+                    if (untukMencari) lokasiHp.ubahPakaiGps(false)
                     pencariTitik.lupakan()
                     _pesan.value = "Alamat sudah diganti"
                 }
@@ -186,6 +213,5 @@ class AkunViewModel @Inject constructor(
         const val FILE_FOTO = "foto_profil.jpg"
         const val FILE_BELUM_TERUNGGAH = "foto_profil.belum_terunggah"
         const val FILE_ALAMAT_TERAKHIR = "foto_profil.alamat"
-        const val SISI_MAKS = 720
     }
 }

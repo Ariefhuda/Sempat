@@ -1,5 +1,8 @@
 package com.sempatapps.presentation.umum
 
+import com.sempatapps.core.designsystem.component.LocalRuangNavbar
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.activity.compose.LocalActivity
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
@@ -69,7 +72,7 @@ fun LayarBeranda(gelap: Boolean, kepala: @Composable () -> Unit, isi: LazyListSc
     Box(Modifier.fillMaxSize().background(Canvas)) {
         LazyColumn(
             Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = TEPI, end = TEPI, bottom = 28.dp),
+            contentPadding = PaddingValues(start = TEPI, end = TEPI, bottom = LocalRuangNavbar.current + 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item(key = "kepala") { Box(Modifier.penuhSelebarLayar()) { kepala() } }
@@ -114,6 +117,8 @@ fun KepalaBeranda(
     keterangan: String,
     notifikasiBaru: Int,
     onNotifikasi: () -> Unit,
+    chatBaru: Int,
+    onChat: () -> Unit,
     onUbahAlamat: () -> Unit,
 ) {
     val teks = if (gelap) Color.White else Ink
@@ -135,7 +140,9 @@ fun KepalaBeranda(
                     Image(painterResource(R.drawable.logo_sempat), contentDescription = "SemPat", modifier = Modifier.height(32.dp))
                 }
                 Spacer(Modifier.weight(1f))
-                TombolNotifikasi(notifikasiBaru, onNotifikasi)
+                TombolKepala(Icons.AutoMirrored.Outlined.Chat, "Chat", chatBaru, onChat)
+                Spacer(Modifier.width(14.dp))
+                TombolKepala(Icons.Outlined.Notifications, "Notifikasi", notifikasiBaru, onNotifikasi)
             }
             Spacer(Modifier.height(14.dp))
             Box(Modifier.fillMaxWidth()) {
@@ -168,13 +175,13 @@ fun KepalaBeranda(
 }
 
 @Composable
-private fun TombolNotifikasi(baru: Int, onClick: () -> Unit) {
+private fun TombolKepala(ikon: ImageVector, nama: String, baru: Int, onClick: () -> Unit) {
     Box {
         Surface(onClick = onClick, shape = CircleShape, color = Color.White, modifier = Modifier.size(48.dp)) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
-                    Icons.Outlined.Notifications,
-                    contentDescription = if (baru > 0) "Notifikasi, $baru baru" else "Notifikasi",
+                    ikon,
+                    contentDescription = if (baru > 0) "$nama, $baru baru" else nama,
                     tint = PrimaryDark,
                 )
             }

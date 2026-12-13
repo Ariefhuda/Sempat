@@ -1,5 +1,6 @@
 package com.sempatapps.presentation.auth.register
 
+import com.sempatapps.core.designsystem.component.TautanTeks
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -52,6 +53,7 @@ fun LokasiScreen(
     onPilihDiPeta: () -> Unit,
     onKodeTerkirim: () -> Unit,
     onMasuk: () -> Unit,
+    onAturan: () -> Unit,
 ) {
     val context = LocalContext.current
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -75,6 +77,7 @@ fun LokasiScreen(
             }
         },
     ) {
+        item { LangkahDaftar(3) }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(if (donatur) "Di mana pangan bisa diambil?" else "Di mana kamu berada?", style = Heading3)
@@ -129,10 +132,11 @@ fun LokasiScreen(
         }
         item {
             BarisCentang(
-                "Saya setuju data ini dipakai SemPat untuk menghubungkan donatur dan penerima, dan saya akan memakainya dengan jujur.",
+                "Saya setuju dengan aturan SemPat, dan data ini dipakai untuk menghubungkan donatur dan penerima.",
                 state.setujuKetentuan,
                 viewModel::ubahSetuju,
             )
+            TautanTeks("Baca aturan dan privasi", onAturan)
         }
         state.pesanError?.let { item { ErrorBox(title = "Belum berhasil", message = it) } }
         if (state.nomorSudahTerdaftar) {

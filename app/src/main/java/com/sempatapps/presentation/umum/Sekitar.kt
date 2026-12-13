@@ -1,5 +1,6 @@
 package com.sempatapps.presentation.umum
 
+import com.sempatapps.core.designsystem.component.LocalRuangNavbar
 import com.sempatapps.core.designsystem.component.kerangkaOrang
 import com.sempatapps.core.designsystem.component.AlasStatus
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -262,17 +263,20 @@ fun SekitarScreen(
         orang.firstOrNull { it.id == id }?.let { kendali.ke(Koordinat(it.latitude, it.longitude)) }
     }
 
+    // Panelnya sampai ke tepi bawah layar, di belakang navbar yang melayang.
+    val ruangNavbar = LocalRuangNavbar.current
+    val tinggiPanel = TINGGI_PANEL + ruangNavbar
     BottomSheetScaffold(
-        modifier = Modifier.navigationBarsPadding(),
+        modifier = if (ruangNavbar > 0.dp) Modifier else Modifier.navigationBarsPadding(),
         scaffoldState = rememberBottomSheetScaffoldState(),
-        sheetPeekHeight = TINGGI_PANEL,
+        sheetPeekHeight = tinggiPanel,
         sheetContainerColor = Canvas,
         sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = Canvas,
         sheetContent = {
             LazyColumn(
-                Modifier.fillMaxWidth().heightIn(min = TINGGI_PANEL),
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 28.dp),
+                Modifier.fillMaxWidth().heightIn(min = tinggiPanel),
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = if (ruangNavbar > 0.dp) ruangNavbar + 12.dp else 28.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (orangTerpilih != null) {
@@ -333,7 +337,7 @@ fun SekitarScreen(
                 terpilih = terpilih,
                 lokasiSaya = posisi,
                 radiusKm = radius.takeIf { titikPusat != null },
-                ruangBawah = TINGGI_PANEL,
+                ruangBawah = tinggiPanel,
                 onPenandaKlik = { pilih(it.id) },
                 modifier = Modifier.fillMaxSize(),
             )
@@ -366,7 +370,7 @@ fun SekitarScreen(
                     val p = posisi
                     if (p != null) kendali.ikuti(p) else mintaLokasi()
                 },
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = TINGGI_PANEL + 40.dp),
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = tinggiPanel + 40.dp),
             )
         }
     }

@@ -102,3 +102,24 @@ fun namaPanggilan(nama: String): String {
 /** "Siti Aminah" → "SA", dipakai kalau orangnya belum punya foto. */
 fun inisial(nama: String): String =
     nama.trim().split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.first().uppercase() }.ifEmpty { "?" }
+
+
+/**
+ * Pilihan "kapan kamu ambil" yang masih masuk akal: belum lewat, dan mulai sebelum [batas].
+ * Jam 8 malam tidak ada lagi "Siang ini".
+ */
+fun pilihanKapan(batas: Instant, sekarang: Instant = Instant.now(), zona: ZoneId = ZoneId.systemDefault()): List<String> {
+    val hariIni = sekarang.atZone(zona).toLocalDate()
+    // Nama, hari ke-, jam mulai, jam selesai.
+    val bagian = listOf(
+        Bagian("Pagi ini", 0, 6, 11), Bagian("Siang ini", 0, 11, 15), Bagian("Sore ini", 0, 15, 18), Bagian("Malam ini", 0, 18, 22),
+        Bagian("Besok pagi", 1, 6, 11), Bagian("Besok siang", 1, 11, 15), Bagian("Besok sore", 1, 15, 18), Bagian("Besok malam", 1, 18, 22),
+    )
+    return listOf("Secepatnya") + bagian.filter { b ->
+        val mulai = hariIni.plusDays(b.hari).atTime(b.mulai, 0).atZone(zona).toInstant()
+        val selesai = hariIni.plusDays(b.hari).atTime(b.selesai, 0).atZone(zona).toInstant()
+        mulai.isBefore(batas) && selesai.isAfter(sekarang.plusSeconds(30 * 60))
+    }.map { it.nama }.take(5)
+}
+
+private class Bagian(val nama: String, val hari: Long, val mulai: Int, val selesai: Int)

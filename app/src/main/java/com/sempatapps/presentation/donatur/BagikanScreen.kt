@@ -1,5 +1,10 @@
 package com.sempatapps.presentation.donatur
 
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.FlowRow
+import java.time.Instant
+import android.content.Context
+import com.sempatapps.core.designsystem.component.PetunjukLangkah
 import com.sempatapps.core.designsystem.ErrorText
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -117,7 +122,7 @@ fun BagikanScreen(viewModel: BagikanViewModel, onKeluar: () -> Unit, onPilihTemp
     Column(Modifier.fillMaxSize().background(Canvas).imePadding()) {
         KepalaLayar("Bagikan pangan", mundur)
         Column(Modifier.weight(1f).verticalScroll(gulir).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            PetunjukLangkah(isi.langkah)
+            PetunjukLangkah(isi.langkah, 3, LANGKAH[isi.langkah - 1])
             when (isi.langkah) {
                 1 -> LangkahPangan(isi, viewModel)
                 2 -> LangkahAmbil(isi, viewModel, onPilihTempat)
@@ -154,17 +159,12 @@ fun BagikanScreen(viewModel: BagikanViewModel, onKeluar: () -> Unit, onPilihTemp
     }
 }
 
-@Composable
-private fun PetunjukLangkah(langkah: Int) {
-    val nama = listOf("pangannya", "pengambilannya", "periksa lagi")
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Langkah $langkah dari 3: ${nama[langkah - 1]}", style = BodyBold, color = Ink)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            repeat(3) { i ->
-                Box(Modifier.weight(1f).height(8.dp).clip(CircleShape).background(if (i < langkah) Primary else GarisKartu))
-            }
-        }
-    }
+private val LANGKAH = listOf("pangannya", "pengambilannya", "periksa lagi")
+
+/** Pemilih jam bawaan HP. Dipakai juga waktu menambah waktu ambil di Detail pangan. */
+internal fun pilihJamAmbil(context: Context, onPilih: (Instant) -> Unit) {
+    val awal = LocalTime.now().plusHours(3)
+    TimePickerDialog(context, { _, jam, menit -> onPilih(batasDariJam(jam, menit)) }, awal.hour, 0, true).show()
 }
 
 @Composable
@@ -183,6 +183,11 @@ private fun LangkahPangan(isi: IsianDonasi, vm: BagikanViewModel) {
     val kamera = rememberKamera(vm::pilihFoto)
     val bukaGaleri = { galeri.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
 
+    if (isi.disalin) {
+        Kartu(warna = LatarLembut, garis = null) {
+            Text("Isian yang dulu sudah disalin. Periksa jumlahnya, dan foto lagi supaya sesuai keadaan sekarang.", style = Body)
+        }
+    }
     Bagian("Foto (boleh dilewati)") {
         if (isi.foto == null) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -230,9 +235,10 @@ private fun LangkahPangan(isi: IsianDonasi, vm: BagikanViewModel) {
             placeholder = "Contoh: 10",
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        // Turun ke baris berikutnya kalau tulisannya dibesarkan, bukan terpotong.
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Satuan.entries.forEach { s ->
-                PilihanPil(s.nama, isi.satuan == s, { vm.ubah { it.copy(satuan = s) } }, Modifier.weight(if (s == Satuan.KG) 0.7f else 1f))
+                PilihanPil(s.nama, isi.satuan == s, { vm.ubah { it.copy(satuan = s) } }, Modifier.widthIn(min = 72.dp))
             }
         }
         isi.perkiraanBerat?.let { Text(it, style = Caption) }
@@ -302,11 +308,10 @@ private fun LangkahAmbil(isi: IsianDonasi, vm: BagikanViewModel, onPilihTempat: 
             }
         }
         SecondaryButton("Pilih jam sendiri", {
-            val awal = LocalTime.now().plusHours(3)
-            TimePickerDialog(context, { _, jam, menit ->
+            pilihJamAmbil(context) {
                 lama = null
-                vm.pilihJam(jam, menit)
-            }, awal.hour, 0, true).show()
+                vm.pilihBatas(it)
+            }
         }, ikon = Icons.Outlined.AccessTime)
         isi.batas?.let { Text("Bisa diambil sampai ${tulisWaktu(it)}.", style = BodyBold, color = PrimaryDark) }
     }

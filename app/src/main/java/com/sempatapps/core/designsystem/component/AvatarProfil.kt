@@ -1,5 +1,8 @@
 package com.sempatapps.core.designsystem.component
 
+import com.sempatapps.core.util.rememberKamera
+import androidx.compose.runtime.saveable.rememberSaveable
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -62,14 +65,27 @@ fun AvatarProfil(
     foto: Any?,
     @DrawableRes bawaan: Int,
     sedangProses: Boolean,
-    onPilihFoto: (android.net.Uri) -> Unit,
+    /** Foto yang sudah diatur letaknya dan dipotong persegi (JPEG); null = fotonya tidak bisa dibuka. */
+    onPilihFoto: (ByteArray?) -> Unit,
     onHapusFoto: () -> Unit,
     modifier: Modifier = Modifier,
     ukuran: Dp = 110.dp,
 ) {
     var tampilPilihan by remember { mutableStateOf(false) }
+    var diatur by rememberSaveable { mutableStateOf<Uri?>(null) }
     val pilihFoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) onPilihFoto(uri)
+        if (uri != null) diatur = uri
+    }
+    val kamera = rememberKamera { diatur = it }
+    diatur?.let { uri ->
+        AturFotoDialog(
+            uri,
+            onPakai = {
+                diatur = null
+                onPilihFoto(it)
+            },
+            onTutup = { diatur = null },
+        )
     }
 
     Box(modifier.size(ukuran)) {
@@ -126,6 +142,10 @@ fun AvatarProfil(
                     style = Title,
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
                 )
+                PilihanFoto(Icons.Default.PhotoCamera, "Foto sekarang") {
+                    tampilPilihan = false
+                    kamera()
+                }
                 PilihanFoto(Icons.Default.PhotoLibrary, "Pilih dari galeri") {
                     tampilPilihan = false
                     pilihFoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))

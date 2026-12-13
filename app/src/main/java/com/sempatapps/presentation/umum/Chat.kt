@@ -1,5 +1,6 @@
 package com.sempatapps.presentation.umum
 
+import com.sempatapps.core.designsystem.component.TautanTeks
 import com.sempatapps.core.designsystem.component.KerangkaKepalaChat
 import com.sempatapps.core.designsystem.component.kerangkaChat
 import com.sempatapps.core.designsystem.component.kerangkaOrang
@@ -232,7 +233,7 @@ private val BALASAN_PENERIMA = listOf("Saya berangkat sekarang", "Saya sudah di 
 private val BALASAN_DONATUR = listOf("Silakan datang", "Pangannya sudah siap", "Kira-kira jam berapa?", "Sama-sama")
 
 @Composable
-fun ChatScreen(onKembali: () -> Unit, viewModel: ChatViewModel = hiltViewModel()) {
+fun ChatScreen(onKembali: () -> Unit, onLapor: (String) -> Unit, viewModel: ChatViewModel = hiltViewModel()) {
     val context = LocalContext.current
     val isi by viewModel.isi.collectAsStateWithLifecycle()
     val peran by viewModel.peran.collectAsStateWithLifecycle()
@@ -269,7 +270,8 @@ fun ChatScreen(onKembali: () -> Unit, viewModel: ChatViewModel = hiltViewModel()
                         Text(data.percakapan.namaLawan, style = Title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(data.percakapan.namaPangan, style = Caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    FilledIconButton(
+                    // Akun yang sudah dihapus tidak punya nomor lagi.
+                    if (data.percakapan.noHpLawan.isNotBlank()) FilledIconButton(
                         onClick = { telepon(context, data.percakapan.noHpLawan) },
                         colors = IconButtonDefaults.filledIconButtonColors(containerColor = PrimaryLightHover, contentColor = Primary),
                         modifier = Modifier.size(48.dp),
@@ -292,12 +294,17 @@ fun ChatScreen(onKembali: () -> Unit, viewModel: ChatViewModel = hiltViewModel()
             kalauSiap(isi, viewModel::cobaLagi, kerangka = { kerangkaChat() }) { s ->
                 items(s.pesan.asReversed(), key = { it.id }) { Gelembung(it) }
                 item(key = "awal") {
-                    Text(
-                        "Janjian waktu dan tempat ambil di sini. Jangan kirim uang atau kode OTP ke siapa pun; semua pangan di SemPat gratis.",
-                        style = Caption,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(LatarLembut).padding(14.dp),
-                    )
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(LatarLembut).padding(14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            "Janjian waktu dan tempat ambil di sini. Jangan kirim uang atau kode dari WhatsApp ke siapa pun. Semua pangan di SemPat gratis.",
+                            style = Caption,
+                            textAlign = TextAlign.Center,
+                        )
+                        TautanTeks("Laporkan orang ini", { onLapor(viewModel.pengajuanId) })
+                    }
                 }
             }
         }

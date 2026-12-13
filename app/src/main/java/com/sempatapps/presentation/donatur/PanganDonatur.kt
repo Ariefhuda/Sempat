@@ -1,7 +1,13 @@
 package com.sempatapps.presentation.donatur
 
+import com.sempatapps.data.repository.isiAtauNull
+import androidx.compose.material.icons.outlined.Replay
+import java.time.Duration
+import java.time.Instant
+import com.sempatapps.core.designsystem.component.TautanTeks
+import com.sempatapps.core.designsystem.component.KotakDialog
+import com.sempatapps.core.designsystem.component.PesanDialog
 import com.sempatapps.core.designsystem.component.kerangkaDetail
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -101,7 +107,7 @@ fun PanganSayaScreen(onBagikan: () -> Unit, onDonasi: (String) -> Unit, viewMode
             }
         }
         kalauSiap(daftar, viewModel::cobaLagi) { semua ->
-            val tampil = semua.filter { (it.status == "SELESAI" || it.status == "DIBATALKAN") == selesai }
+            val tampil = semua.filter { it.berjalan != selesai }
             if (tampil.isEmpty()) {
                 item {
                     if (selesai) {
@@ -112,7 +118,7 @@ fun PanganSayaScreen(onBagikan: () -> Unit, onDonasi: (String) -> Unit, viewMode
                 }
             }
             // Yang menunggu jawaban donatur selalu paling atas.
-            items(tampil.sortedByDescending { if (it.status == "TERSEDIA") it.permintaanMenunggu else 0 }, key = { it.id }) { d ->
+            items(tampil.sortedByDescending { if (selesai) 0 else it.urutanPenting }, key = { it.id }) { d ->
                 KartuDonasi(d) { onDonasi(d.id) }
             }
             if (!selesai && tampil.isNotEmpty()) {
@@ -160,6 +166,8 @@ class DonasiViewModel @Inject constructor(
 
     fun tolak(pengajuanId: String) = jalankan { repository.pakai { jawabPermintaan(it, pengajuanId, "tolak") } }
 
+    fun ubahWaktu(batas: Instant) = jalankan { repository.pakai { ubahWaktu(it, id, batas.toString()) } }
+
     fun batalkan() = jalankan { repository.pakai { batalkanDonasi(it, id) } }
 
     fun galatDitampilkan() {
@@ -185,20 +193,17 @@ class DonasiViewModel @Inject constructor(
 }
 
 @Composable
-fun DonasiScreen(onKembali: () -> Unit, onPengambilan: (String) -> Unit, viewModel: DonasiViewModel = hiltViewModel()) {
-    val context = LocalContext.current
+fun DonasiScreen(onKembali: () -> Unit, onPengambilan: (String) -> Unit, onBagikanLagi: (String) -> Unit, viewModel: DonasiViewModel = hiltViewModel()) {
     val isi by viewModel.isi.collectAsStateWithLifecycle()
     val sibuk by viewModel.sibuk.collectAsStateWithLifecycle()
     val galat by viewModel.galat.collectAsStateWithLifecycle()
     var tanyaBatal by rememberSaveable { mutableStateOf(false) }
+    var pilihWaktu by rememberSaveable { mutableStateOf(false) }
+    // Id permintaan yang akan dijawab; keduanya tidak bisa ditarik lagi, jadi selalu ditanya dulu.
+    var akanDisetujui by rememberSaveable { mutableStateOf<String?>(null) }
+    var akanDitolak by rememberSaveable { mutableStateOf<String?>(null) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(Unit) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { viewModel.segarkanTerus() } }
-    LaunchedEffect(galat) {
-        galat?.let {
-            Toast.makeText(context, it, Toast.LENGTH_LONG).show()
-            viewModel.galatDitampilkan()
-        }
-    }
 
     LayarSempat("Detail pangan", onKembali) {
         kalauSiap(isi, viewModel::cobaLagi, kerangka = { kerangkaDetail() }) { (d, permintaan) ->
@@ -209,6 +214,13 @@ fun DonasiScreen(onKembali: () -> Unit, onPengambilan: (String) -> Unit, viewMod
                     Text("${d.jumlah}, ${d.kategori}", style = Body)
                 }
             }
+            if (d.disembunyikan && d.status != "DIHAPUS") {
+                item {
+                    PesanKosong("Sedang diperiksa", "Pangan ini dilaporkan beberapa orang, jadi sementara tidak tampil ke penerima. Kami kabari hasilnya.")
+                }
+            }
+            // Server menutup yang habis tiap beberapa menit; sebelum itu layarnya sudah harus benar.
+            val habis = d.status == "HABIS" || (d.status == "TERSEDIA" && d.lewatBatas())
             val aktif = permintaan.firstOrNull { it.status == "DISETUJUI" || it.status == "DITERIMA" }
             val menunggu = permintaan.filter { it.status == "MENUNGGU" }
             when {
@@ -222,14 +234,20 @@ fun DonasiScreen(onKembali: () -> Unit, onPengambilan: (String) -> Unit, viewMod
                     }
                 }
                 d.status == "DIBATALKAN" -> item { PesanKosong("Donasi dibatalkan", "Pangan ini sudah tidak tampil ke penerima.") }
+                d.status == "DIHAPUS" -> item { PesanKosong("Dihapus pengelola", "Pangan ini tidak sesuai aturan SemPat. Kalau ini keliru, tulis lewat Hubungi kami di Profil.") }
+                habis -> item {
+                    PesanKosong(
+                        "Waktu ambil sudah habis",
+                        "Pangan ini tidak tampil lagi ke penerima. Kalau masih layak dimakan, tambah waktunya.",
+                        tombol = "Tambah waktu",
+                        onTombol = { pilihWaktu = true },
+                    )
+                }
                 else -> {
                     item { JudulBagian(if (menunggu.isEmpty()) "Permintaan" else "${menunggu.size} permintaan menunggu") }
                     if (menunggu.isEmpty()) {
                         item {
-                            PesanKosong(
-                                if (d.lewatBatas()) "Waktu ambil sudah habis" else "Belum ada yang meminta",
-                                if (d.lewatBatas()) "Pangan ini tidak tampil lagi ke penerima." else "Kami kabari begitu ada yang meminta.",
-                            )
+                            PesanKosong("Belum ada yang meminta", "Kami kabari begitu ada yang meminta. Aplikasinya boleh ditutup.")
                         }
                     }
                     items(menunggu, key = { it.id }) { p ->
@@ -237,8 +255,8 @@ fun DonasiScreen(onKembali: () -> Unit, onPengambilan: (String) -> Unit, viewMod
                             OrangMeminta(p)
                             if (p.catatan.isNotBlank()) Text("“${p.catatan}”", style = Body)
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                SecondaryButton("Tolak", { viewModel.tolak(p.id) }, Modifier.weight(1f), enabled = !sibuk)
-                                PrimaryButton("Setujui", { viewModel.setujui(p.id, onPengambilan) }, Modifier.weight(1f), enabled = !sibuk)
+                                SecondaryButton("Tolak", { akanDitolak = p.id }, Modifier.weight(1f), enabled = !sibuk)
+                                PrimaryButton("Setujui", { akanDisetujui = p.id }, Modifier.weight(1f), enabled = !sibuk)
                             }
                         }
                     }
@@ -247,7 +265,12 @@ fun DonasiScreen(onKembali: () -> Unit, onPengambilan: (String) -> Unit, viewMod
             }
             item {
                 Kartu {
-                    BarisInfo(Icons.Outlined.Schedule, "Ambil sebelum ${tulisWaktu(d.batasAmbil)}")
+                    BarisInfo(
+                        Icons.Outlined.Schedule,
+                        "Ambil sebelum ${tulisWaktu(d.batasAmbil)}",
+                        tautan = "Ubah".takeIf { d.berjalan || d.status == "HABIS" },
+                        onTautan = { pilihWaktu = true },
+                    )
                     BarisInfo(Icons.Outlined.Place, d.alamatAmbil, keterangan = d.patokan.ifBlank { null }?.let { "Patokan: $it" })
                     BarisInfo(Icons.Outlined.ShareLocation, "Ditawarkan sampai ${d.radiusKm} km")
                     if (d.catatan.isNotBlank()) Text(d.catatan, style = Body)
@@ -255,7 +278,39 @@ fun DonasiScreen(onKembali: () -> Unit, onPengambilan: (String) -> Unit, viewMod
             }
             if (d.status == "TERSEDIA" || d.status == "DIPROSES") {
                 item { TombolBahaya("Batalkan donasi", { tanyaBatal = true }, enabled = !sibuk) }
+            } else if (d.status != "DIHAPUS") {
+                item { SecondaryButton("Bagikan lagi", { onBagikanLagi(d.id) }, ikon = Icons.Outlined.Replay) }
             }
+        }
+    }
+    galat?.let { PesanDialog(it, viewModel::galatDitampilkan) }
+
+    val semuaPermintaan = isi.isiAtauNull?.permintaan.orEmpty()
+    semuaPermintaan.firstOrNull { it.id == akanDisetujui }?.let { p ->
+        val lain = semuaPermintaan.count { it.status == "MENUNGGU" } - 1
+        DialogSetujui(p, lain, onTutup = { akanDisetujui = null }) {
+            akanDisetujui = null
+            viewModel.setujui(p.id, onPengambilan)
+        }
+    }
+    semuaPermintaan.firstOrNull { it.id == akanDitolak }?.let { p ->
+        SempatDialog(
+            illustrationRes = R.drawable.ilustrasi_batalkan,
+            title = "Tolak permintaan ini?",
+            message = "${p.namaPenerima} akan diberi tahu dan bisa mencari pangan lain.",
+            secondaryText = "Tidak jadi",
+            primaryText = "Ya, tolak",
+            onPrimary = {
+                akanDitolak = null
+                viewModel.tolak(p.id)
+            },
+            onDismiss = { akanDitolak = null },
+        )
+    }
+    if (pilihWaktu) {
+        DialogWaktuAmbil(onTutup = { pilihWaktu = false }) {
+            pilihWaktu = false
+            viewModel.ubahWaktu(it)
         }
     }
 
@@ -272,6 +327,33 @@ fun DonasiScreen(onKembali: () -> Unit, onPengambilan: (String) -> Unit, viewMod
             },
             onDismiss = { tanyaBatal = false },
         )
+    }
+}
+
+/** Menyetujui membuka alamat dan nomor HP donatur, jadi dikatakan terus terang sebelum ditekan. */
+@Composable
+fun DialogSetujui(p: PengajuanDto, permintaanLain: Int, onTutup: () -> Unit, onSetuju: () -> Unit) {
+    SempatDialog(
+        illustrationRes = R.drawable.ilustrasi_konfirmasi_data,
+        title = "Berikan ke ${p.namaPenerima}?",
+        message = "Alamat dan nomor HP-mu akan terlihat olehnya, supaya bisa datang mengambil." +
+            if (permintaanLain > 0) " $permintaanLain permintaan lain otomatis tidak disetujui." else "",
+        secondaryText = "Pikir dulu",
+        primaryText = "Ya, setujui",
+        onPrimary = onSetuju,
+        onDismiss = onTutup,
+    )
+}
+
+@Composable
+private fun DialogWaktuAmbil(onTutup: () -> Unit, onPilih: (Instant) -> Unit) {
+    val context = LocalContext.current
+    KotakDialog(onTutup) {
+        Text("Bisa diambil sampai kapan?", style = Heading3)
+        Text("Yang sudah meminta akan diberi tahu jam barunya. Pastikan pangannya masih layak sampai saat itu.", style = Body)
+        listOf(2L, 4L, 8L).forEach { jam -> SecondaryButton("$jam jam dari sekarang", { onPilih(Instant.now().plus(Duration.ofHours(jam))) }) }
+        SecondaryButton("Pilih jam sendiri", { pilihJamAmbil(context, onPilih) }, ikon = Icons.Outlined.Schedule)
+        TautanTeks("Tidak jadi", onTutup)
     }
 }
 

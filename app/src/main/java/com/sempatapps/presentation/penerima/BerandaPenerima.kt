@@ -1,5 +1,13 @@
 package com.sempatapps.presentation.penerima
 
+import kotlinx.coroutines.flow.drop
+import com.sempatapps.core.designsystem.HangatTua
+import com.sempatapps.core.designsystem.HangatLatar
+import androidx.compose.material.icons.outlined.HourglassEmpty
+import com.sempatapps.presentation.umum.rememberNotifikasiNyala
+import com.sempatapps.presentation.umum.KartuNotifikasiMati
+import com.sempatapps.presentation.umum.KartuCaraPakai
+import com.sempatapps.domain.model.HomeRole
 import com.sempatapps.core.designsystem.component.kerangkaPangan
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -76,8 +84,12 @@ import javax.inject.Inject
 data class IsiBerandaPenerima(
     val pangan: List<DonasiDto>,
     val siapDiambil: List<PengajuanDto>,
+    val menunggu: List<PengajuanDto>,
+    /** false = belum pernah meminta apa pun, jadi cara pakainya ditampilkan. */
+    val pernahMinta: Boolean,
     val kebutuhan: KebutuhanDto?,
     val notifikasiBaru: Int,
+    val chatBaru: Int,
 )
 
 @HiltViewModel
@@ -92,16 +104,24 @@ class BerandaPenerimaViewModel @Inject constructor(
     private val _isi = MutableStateFlow<Muat<IsiBerandaPenerima>>(Muat.Memuat)
     val isi = _isi.asStateFlow()
 
+    init {
+        viewModelScope.launch { pencari.diganti.drop(1).collect { muatUlang() } }
+    }
+
     suspend fun muatUlang() {
         val titik = runCatching { pencari.perbarui() }.getOrNull()?.titik
         val km = lokasi.radiusKm.first()
         _isi.muat {
             repository.pakai { t ->
+                val permintaan = permintaanSaya(t)
                 IsiBerandaPenerima(
                     pangan = donasiTerdekat(t, titik?.latitude, titik?.longitude, km),
-                    siapDiambil = permintaanSaya(t).filter { it.status == "DISETUJUI" },
+                    siapDiambil = permintaan.filter { it.status == "DISETUJUI" },
+                    menunggu = permintaan.filter { it.status == "MENUNGGU" },
+                    pernahMinta = permintaan.isNotEmpty(),
                     kebutuhan = kebutuhanSaya(t),
                     notifikasiBaru = notifikasiSaya(t).count { !it.dibaca },
+                    chatBaru = daftarChat(t).sumOf { it.belumDibaca },
                 )
             }
         }
@@ -121,6 +141,8 @@ fun BerandaPenerimaScreen(
     onPengambilan: (String) -> Unit,
     onKebutuhan: () -> Unit,
     onNotifikasi: () -> Unit,
+    onChat: () -> Unit,
+    onPertanyaan: () -> Unit,
     onUbahAlamat: () -> Unit,
     viewModel: BerandaPenerimaViewModel = hiltViewModel(),
 ) {
@@ -130,6 +152,7 @@ fun BerandaPenerimaScreen(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(Unit) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { viewModel.muatUlang() } }
     val jumlah = isi.isiAtauNull?.pangan?.size
+    val notifikasiNyala = rememberNotifikasiNyala()
 
     LayarBeranda(
         gelap = false,
@@ -143,10 +166,13 @@ fun BerandaPenerimaScreen(
                 keterangan = "Pangan dalam $radius km",
                 notifikasiBaru = isi.isiAtauNull?.notifikasiBaru ?: 0,
                 onNotifikasi = onNotifikasi,
+                chatBaru = isi.isiAtauNull?.chatBaru ?: 0,
+                onChat = onChat,
                 onUbahAlamat = onUbahAlamat,
             )
         },
     ) {
+        if (!notifikasiNyala) item(key = "notif-mati") { KartuNotifikasiMati(HomeRole.RECIPIENT) }
         kalauSiap(isi, viewModel::cobaLagi, kerangka = { kerangkaPangan(judul = true) }) { s ->
             items(s.siapDiambil, key = { "s-${it.id}" }) { p ->
                 Kartu(onClick = { onPengambilan(p.id) }, warna = InfoLatar, garis = null) {
@@ -161,6 +187,20 @@ fun BerandaPenerimaScreen(
                     }
                 }
             }
+            items(s.menunggu, key = { "m-${it.id}" }) { p ->
+                Kartu(onClick = { onPengambilan(p.id) }, warna = HangatLatar, garis = null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.HourglassEmpty, contentDescription = null, tint = HangatTua, modifier = Modifier.size(28.dp))
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(p.donasi?.nama ?: "Permintaanmu", style = Title)
+                            Text("Menunggu jawaban donatur. Belum perlu berangkat.", style = Body)
+                        }
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = HangatTua)
+                    }
+                }
+            }
+            if (!s.pernahMinta) item(key = "cara") { KartuCaraPakai(HomeRole.RECIPIENT, onPertanyaan) }
             item(key = "j-dekat") { JudulBagian("Terdekat darimu", tautan = "Lihat semua", onTautan = { onCari(null) }) }
             if (s.pangan.isEmpty()) {
                 item(key = "kosong") {

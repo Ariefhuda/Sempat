@@ -1,5 +1,6 @@
 package com.sempatapps.presentation.umum
 
+import com.sempatapps.core.designsystem.component.TautanTeks
 import com.sempatapps.core.designsystem.component.kerangkaNotifikasi
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -59,6 +60,11 @@ class NotifikasiViewModel @Inject constructor(private val repository: SempatRepo
         viewModelScope.launch { _daftar.muat { repository.pakai { notifikasiSaya(it) } } }
     }
 
+    fun tandaiSemua() {
+        _daftar.update { lama -> Muat.Siap(lama.isiAtauNull?.map { it.copy(dibaca = true) } ?: return@update lama) }
+        viewModelScope.launch { runCatching { repository.pakai { tandaiSemuaNotifikasiDibaca(it) } } }
+    }
+
     fun tandaiDibaca(n: NotifikasiDto) {
         if (n.dibaca) return
         _daftar.update { lama ->
@@ -78,6 +84,9 @@ fun NotifikasiScreen(onKembali: () -> Unit, onBuka: (String) -> Unit, viewModel:
         kalauSiap(daftar, viewModel::muatUlang, kerangka = { kerangkaNotifikasi() }) { semua ->
             if (semua.isEmpty()) {
                 item { PesanKosong("Belum ada kabar", "Permintaan, persetujuan, dan pangan baru di dekatmu akan muncul di sini.") }
+            }
+            if (semua.count { !it.dibaca } > 1) {
+                item { TautanTeks("Tandai semua sudah dibaca", viewModel::tandaiSemua) }
             }
             semua.groupBy { kelompokHari(it.dibuatPada) }.forEach { (hari, isi) ->
                 item(key = hari) { JudulBagian(hari) }
