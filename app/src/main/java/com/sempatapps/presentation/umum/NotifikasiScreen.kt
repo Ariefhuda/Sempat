@@ -1,5 +1,6 @@
 package com.sempatapps.presentation.umum
 
+import com.sempatapps.core.designsystem.component.kerangkaNotifikasi
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -74,7 +75,7 @@ fun NotifikasiScreen(onKembali: () -> Unit, onBuka: (String) -> Unit, viewModel:
     LaunchedEffect(Unit) { viewModel.muatUlang() }
 
     LayarSempat("Notifikasi", onKembali, onMuatUlang = viewModel::muatUlang) {
-        kalauSiap(daftar, viewModel::muatUlang) { semua ->
+        kalauSiap(daftar, viewModel::muatUlang, kerangka = { kerangkaNotifikasi() }) { semua ->
             if (semua.isEmpty()) {
                 item { PesanKosong("Belum ada kabar", "Permintaan, persetujuan, dan pangan baru di dekatmu akan muncul di sini.") }
             }

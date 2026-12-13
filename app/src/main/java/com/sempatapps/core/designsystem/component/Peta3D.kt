@@ -316,6 +316,8 @@ fun Peta3D(
 
     Box(modifier.background(AbuLatar)) {
         AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
+        // Petanya belum tergambar: tampilkan kilau, bukan kotak abu-abu kosong.
+        if (style == null) Box(Modifier.fillMaxSize().kilau())
     }
 }
 

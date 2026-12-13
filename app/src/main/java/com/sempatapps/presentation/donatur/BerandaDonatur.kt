@@ -1,5 +1,6 @@
 package com.sempatapps.presentation.donatur
 
+import com.sempatapps.core.designsystem.component.kerangkaBerandaDonatur
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -139,7 +140,7 @@ fun BerandaDonaturScreen(
                 PrimaryButton("Mulai berbagi", onBagikan, ikon = Icons.Outlined.VolunteerActivism)
             }
         }
-        kalauSiap(isi, viewModel::cobaLagi) { s ->
+        kalauSiap(isi, viewModel::cobaLagi, kerangka = { kerangkaBerandaDonatur() }) { s ->
             val berjalan = s.donasi.filter { it.status == "TERSEDIA" || it.status == "DIPROSES" }
             if (berjalan.isNotEmpty()) {
                 item(key = "j-berjalan") { JudulBagian("Donasi berjalan", tautan = "Lihat semua", onTautan = onPangan) }

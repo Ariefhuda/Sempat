@@ -1,5 +1,6 @@
 package com.sempatapps.presentation.penerima
 
+import com.sempatapps.core.designsystem.component.kerangkaDetail
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -288,7 +289,7 @@ fun PanganScreen(onKembali: () -> Unit, onPengambilan: (String) -> Unit, viewMod
             else -> ({ Text("Pangan ini sudah tidak tersedia.", style = BodyBold) })
         },
     ) {
-        kalauSiap(isi, viewModel::muatUlang) { (d, _) ->
+        kalauSiap(isi, viewModel::muatUlang, kerangka = { kerangkaDetail() }) { (d, _) ->
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     FotoPangan(d.fotoUrl, d.kategori, Modifier.fillMaxWidth().height(if (d.fotoUrl == null) 120.dp else 220.dp))

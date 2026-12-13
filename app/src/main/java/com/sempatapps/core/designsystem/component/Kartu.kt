@@ -32,7 +32,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
@@ -313,7 +312,7 @@ fun FotoPangan(url: String?, kategori: String, modifier: Modifier = Modifier) {
                 model = alamatFoto(url),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                loading = { Box(Modifier.fillMaxSize().background(AbuLatar)) },
+                loading = { Box(Modifier.fillMaxSize().kilau()) },
                 error = { bawaan() },
                 modifier = Modifier.fillMaxSize(),
             )
@@ -372,13 +371,6 @@ fun KartuPangan(
 
 // ---------- Memuat, gagal, kosong ----------
 
-@Composable
-fun SedangMemuat(modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth().heightIn(min = 160.dp), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(color = Primary)
-    }
-}
-
 /** Keadaan kosong atau gagal: apa yang terjadi, lalu apa yang bisa dilakukan. */
 @Composable
 fun PesanKosong(
@@ -404,10 +396,18 @@ fun PesanKosong(
     }
 }
 
-/** Tampilkan [isi] kalau datanya siap; selain itu tanda memuat atau pesan gagal + tombol coba lagi. */
-fun <T> LazyListScope.kalauSiap(data: Muat<T>, onCobaLagi: () -> Unit, isi: LazyListScope.(T) -> Unit) {
+/**
+ * Tampilkan [isi] kalau datanya siap; selain itu [kerangka] (bayangan bentuk isinya)
+ * atau pesan gagal + tombol coba lagi.
+ */
+fun <T> LazyListScope.kalauSiap(
+    data: Muat<T>,
+    onCobaLagi: () -> Unit,
+    kerangka: LazyListScope.() -> Unit = { kerangkaPangan() },
+    isi: LazyListScope.(T) -> Unit,
+) {
     when (data) {
-        Muat.Memuat -> item(key = "memuat") { SedangMemuat() }
+        Muat.Memuat -> kerangka()
         is Muat.Gagal -> item(key = "gagal") {
             PesanKosong("Belum bisa dimuat", data.pesan, tombol = "Coba lagi", onTombol = onCobaLagi)
         }

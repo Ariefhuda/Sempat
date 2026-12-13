@@ -1,5 +1,6 @@
 package com.sempatapps.presentation.donatur
 
+import com.sempatapps.core.designsystem.component.kerangkaDetail
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -200,7 +201,7 @@ fun DonasiScreen(onKembali: () -> Unit, onPengambilan: (String) -> Unit, viewMod
     }
 
     LayarSempat("Detail pangan", onKembali) {
-        kalauSiap(isi, viewModel::cobaLagi) { (d, permintaan) ->
+        kalauSiap(isi, viewModel::cobaLagi, kerangka = { kerangkaDetail() }) { (d, permintaan) ->
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     FotoPangan(d.fotoUrl, d.kategori, Modifier.fillMaxWidth().height(if (d.fotoUrl == null) 120.dp else 190.dp))

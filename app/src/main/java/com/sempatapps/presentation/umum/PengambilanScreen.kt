@@ -1,5 +1,6 @@
 package com.sempatapps.presentation.umum
 
+import com.sempatapps.core.designsystem.component.kerangkaTahapan
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -180,7 +181,7 @@ fun PengambilanScreen(
             else -> null
         },
     ) {
-        kalauSiap(isi, viewModel::muatUlang) { permintaan ->
+        kalauSiap(isi, viewModel::muatUlang, kerangka = { kerangkaTahapan() }) { permintaan ->
             val d = permintaan.donasi
             item { KartuKeadaan(permintaan, donatur) }
 

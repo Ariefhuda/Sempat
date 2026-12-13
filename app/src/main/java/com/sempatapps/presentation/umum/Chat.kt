@@ -1,5 +1,8 @@
 package com.sempatapps.presentation.umum
 
+import com.sempatapps.core.designsystem.component.KerangkaKepalaChat
+import com.sempatapps.core.designsystem.component.kerangkaChat
+import com.sempatapps.core.designsystem.component.kerangkaOrang
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -126,7 +129,7 @@ fun DaftarChatScreen(onKembali: () -> Unit, onBuka: (String) -> Unit, viewModel:
     LaunchedEffect(Unit) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { viewModel.segarkanTerus() } }
 
     LayarSempat("Chat", onKembali) {
-        kalauSiap(daftar, viewModel::muatUlang) { percakapan ->
+        kalauSiap(daftar, viewModel::muatUlang, kerangka = { kerangkaOrang(jumlah = 4) }) { percakapan ->
             if (percakapan.isEmpty()) {
                 item {
                     PesanKosong("Belum ada chat", "Chat terbuka setelah sebuah permintaan pangan disetujui, supaya kalian bisa janjian waktu ambil.")
@@ -271,6 +274,8 @@ fun ChatScreen(onKembali: () -> Unit, viewModel: ChatViewModel = hiltViewModel()
                         colors = IconButtonDefaults.filledIconButtonColors(containerColor = PrimaryLightHover, contentColor = Primary),
                         modifier = Modifier.size(48.dp),
                     ) { Icon(Icons.Outlined.Call, contentDescription = "Telepon ${data.percakapan.namaLawan}") }
+                } else if (isi is Muat.Memuat) {
+                    KerangkaKepalaChat(Modifier.weight(1f))
                 } else {
                     Text("Chat", style = Title)
                 }
@@ -284,7 +289,7 @@ fun ChatScreen(onKembali: () -> Unit, viewModel: ChatViewModel = hiltViewModel()
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Bottom),
         ) {
-            kalauSiap(isi, viewModel::cobaLagi) { s ->
+            kalauSiap(isi, viewModel::cobaLagi, kerangka = { kerangkaChat() }) { s ->
                 items(s.pesan.asReversed(), key = { it.id }) { Gelembung(it) }
                 item(key = "awal") {
                     Text(

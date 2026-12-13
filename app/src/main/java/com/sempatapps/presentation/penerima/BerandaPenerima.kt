@@ -1,5 +1,6 @@
 package com.sempatapps.presentation.penerima
 
+import com.sempatapps.core.designsystem.component.kerangkaPangan
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -146,7 +147,7 @@ fun BerandaPenerimaScreen(
             )
         },
     ) {
-        kalauSiap(isi, viewModel::cobaLagi) { s ->
+        kalauSiap(isi, viewModel::cobaLagi, kerangka = { kerangkaPangan(judul = true) }) { s ->
             items(s.siapDiambil, key = { "s-${it.id}" }) { p ->
                 Kartu(onClick = { onPengambilan(p.id) }, warna = InfoLatar, garis = null) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

@@ -1,5 +1,6 @@
 package com.sempatapps.presentation.umum
 
+import com.sempatapps.core.designsystem.component.kerangkaOrang
 import com.sempatapps.core.designsystem.component.AlasStatus
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.Arrangement
@@ -296,7 +297,7 @@ fun SekitarScreen(
                             PilihanRadius(LokasiPengguna.PILIHAN_RADIUS, radius, pilihJarak)
                         }
                     }
-                    kalauSiap(isi, { viewModel.muatUlang(peran) }) { s ->
+                    kalauSiap(isi, { viewModel.muatUlang(peran) }, kerangka = { kerangkaOrang(jumlah = 2, judul = true) }) { s ->
                         item(key = "jumlah") {
                             Text(
                                 if (peran == HomeRole.DONOR) "${s.orang.size} yang butuh pangan" else "${s.orang.size} donatur berbagi",
