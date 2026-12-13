@@ -297,7 +297,7 @@ fun SekitarScreen(
                 } else {
                     item(key = "jarak") {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("Jarak dari ${pusat?.nama ?: "lokasimu"}", style = BodyBold, color = Ink)
+                            Text("Jarak dari ${pusat?.nama?.replaceFirst("Lokasimu", "lokasimu") ?: "lokasimu"}", style = BodyBold, color = Ink)
                             PilihanRadius(LokasiPengguna.PILIHAN_RADIUS, radius, pilihJarak)
                         }
                     }

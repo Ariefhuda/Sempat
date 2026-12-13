@@ -163,7 +163,7 @@ fun CariScreen(onPangan: (String) -> Unit, onPeta: () -> Unit, viewModel: CariVi
         }
         item(key = "jarak") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Jarak dari ${titik?.nama ?: "lokasimu"}", style = BodyBold, color = Ink)
+                Text("Jarak dari ${titik?.nama?.replaceFirst("Lokasimu", "lokasimu") ?: "lokasimu"}", style = BodyBold, color = Ink)
                 PilihanRadius(LokasiPengguna.PILIHAN_RADIUS, radius, viewModel::pilihRadius)
             }
         }
