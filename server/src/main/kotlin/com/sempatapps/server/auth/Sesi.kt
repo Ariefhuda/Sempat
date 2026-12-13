@@ -1,5 +1,7 @@
 package com.sempatapps.server.auth
 
+import java.time.Instant
+import io.ktor.util.AttributeKey
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCall
@@ -27,18 +29,32 @@ data class Pengguna(val id: UUID, val peran: String) {
     }
 }
 
-fun Application.pasangAuth(tokens: TokenService) {
+const val AUTH_ADMIN = "admin"
+
+private val SEBAB_DITOLAK = AttributeKey<String>("sebab-sesi-ditolak")
+
+/** @param sebabDitolak null = boleh lanjut; selain itu pesan kenapa sesinya tidak berlaku (lihat AuthService). */
+fun Application.pasangAuth(tokens: TokenService, sebabDitolak: (id: UUID, dibuat: Instant?) -> String?) {
     install(Authentication) {
         jwt(AUTH_SESI) {
             verifier(tokens.verifier)
             validate { cred ->
                 val p = cred.payload
-                val idValid = runCatching { UUID.fromString(p.subject) }.isSuccess
-                if (p.getClaim("tujuan").asString() == "sesi" && idValid) JWTPrincipal(p) else null
+                val id = runCatching { UUID.fromString(p.subject) }.getOrNull()
+                if (p.getClaim("tujuan").asString() != "sesi" || id == null) return@validate null
+                // Tokennya berlaku 90 hari, jadi akun yang diblokir atau dihapus harus dicek tiap kali.
+                val sebab = sebabDitolak(id, p.issuedAtAsInstant)
+                if (sebab != null) attributes.put(SEBAB_DITOLAK, sebab)
+                if (sebab == null) JWTPrincipal(p) else null
             }
             challenge { _, _ ->
-                call.respond(HttpStatusCode.Unauthorized, ErrorResponse("Sesi berakhir. Silakan masuk lagi."))
+                call.respond(HttpStatusCode.Unauthorized, ErrorResponse(call.attributes.getOrNull(SEBAB_DITOLAK) ?: "Sesi berakhir. Silakan masuk lagi."))
             }
+        }
+        jwt(AUTH_ADMIN) {
+            verifier(tokens.verifier)
+            validate { cred -> if (cred.payload.getClaim("tujuan").asString() == "admin") JWTPrincipal(cred.payload) else null }
+            challenge { _, _ -> call.respond(HttpStatusCode.Unauthorized, ErrorResponse("Masuk dulu sebagai pengelola.")) }
         }
     }
 }

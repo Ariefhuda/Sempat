@@ -26,6 +26,8 @@ data class Config(
     val dataContoh: Boolean,
     /** Password semua akun contoh. Kosong = akun contoh tidak bisa dimasuki siapa pun. */
     val contohPassword: String?,
+    /** Password halaman pengelola (/admin). Kosong = halamannya mati. */
+    val adminPassword: String?,
 ) {
     companion object {
         fun fromEnv(): Config = Config(
@@ -42,6 +44,7 @@ data class Config(
             firebaseServiceAccount = envOpsional("FIREBASE_SERVICE_ACCOUNT"),
             dataContoh = env("DATA_CONTOH", "false").toBoolean(),
             contohPassword = envOpsional("CONTOH_PASSWORD"),
+            adminPassword = envOpsional("ADMIN_PASSWORD"),
         )
 
         private fun envOpsional(name: String): String? = System.getenv(name)?.trim()?.takeIf { it.isNotEmpty() }

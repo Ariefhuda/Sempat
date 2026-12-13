@@ -48,6 +48,9 @@ import kotlin.math.sqrt
  *
  * Batal: donatur bisa batalkan donasi selama belum SELESAI; penerima bisa batalkan pengajuannya
  * selama MENUNGGU/DISETUJUI (kalau sudah disetujui, donasi kembali TERSEDIA).
+ *
+ * Penerima tidak datang, atau lupa menekan "Sudah kuambil": donatur yang menutupnya lewat [serahkan]
+ * dan [tidakDatang]. Waktu ambil yang lewat ditutup sendiri oleh PenjagaWaktu.
  */
 class DonasiService(private val db: Database, private val clock: Clock = Clock.systemUTC()) {
 
@@ -79,6 +82,7 @@ class DonasiService(private val db: Database, private val clock: Clock = Clock.s
                 it[catatan] = req.catatan.trim().take(500)
                 it[fotoUrl] = req.fotoUrl?.take(500)
                 it[alamatAmbil] = lokasi.alamat.trim().take(255)
+                it[patokan] = lokasi.patokan.trim().take(255)
                 it[latitude] = lokasi.latitude
                 it[longitude] = lokasi.longitude
                 it[Donasi.batasAmbil] = batasAmbil
@@ -108,6 +112,10 @@ class DonasiService(private val db: Database, private val clock: Clock = Clock.s
     fun detail(p: Pengguna, id: UUID): DonasiDto = transaction(db) {
         val r = donasiDenganDonatur().where { Donasi.id eq id }.singleOrNull()
             ?: throw ApiException(404, "Donasi tidak ditemukan")
+        val ditarik = r[Donasi.disembunyikan] || r[Donasi.status] == StatusDonasi.DIHAPUS
+        if (ditarik && r[Donasi.donaturId] != p.id && !terhubung(p, id)) {
+            throw ApiException(404, "Pangan ini sudah tidak tersedia")
+        }
         val lokasi = ProfilService.lokasi(p.id)
         keDonasiDto(r, p).let { dto ->
             if (lokasi == null || r[Donasi.donaturId] == p.id) dto
@@ -127,7 +135,7 @@ class DonasiService(private val db: Database, private val clock: Clock = Clock.s
             .where {
                 (Donasi.status eq StatusDonasi.TERSEDIA) and
                     (Donasi.batasAmbil greater clock.instant()) and
-                    (Donasi.donaturId neq p.id)
+                    (Donasi.donaturId neq p.id) and (Donasi.disembunyikan eq false)
             }
             .map { keDonasiDto(it, p) }
             .map { it.copy(jarakKm = jarakKm(asalLat, asalLng, it.latitude, it.longitude)) }
@@ -180,6 +188,84 @@ class DonasiService(private val db: Database, private val clock: Clock = Clock.s
         return detail(p, id)
     }
 
+    /** Donatur menambah (atau memajukan) waktu ambil. Pangan yang HABIS tampil lagi ke penerima. */
+    fun ubahWaktu(p: Pengguna, id: UUID, req: UbahWaktuRequest): DonasiDto {
+        p.wajibDonatur()
+        val batas = parseWaktu(req.batasAmbil)
+        transaction(db) {
+            val d = kunciDonasi(id)
+            val sekarang = clock.instant()
+            if (d[Donasi.donaturId] != p.id) throw ApiException(403, "Ini bukan donasimu")
+            if (d[Donasi.status] !in listOf(StatusDonasi.TERSEDIA, StatusDonasi.DIPROSES, StatusDonasi.HABIS)) {
+                throw ApiException(409, "Waktu ambilnya sudah tidak bisa diubah")
+            }
+            if (batas <= sekarang) throw ApiException(400, "Pilih waktu yang belum lewat")
+            Donasi.update({ Donasi.id eq id }) {
+                it[batasAmbil] = batas
+                it[pengingat] = 0
+                if (d[Donasi.status] == StatusDonasi.HABIS) it[status] = StatusDonasi.TERSEDIA
+                it[diperbaruiPada] = sekarang
+            }
+            pengajuanAktif(id).forEach {
+                tambahNotifikasi(
+                    it[Pengajuan.penerimaId], "Waktu ambil berubah",
+                    "Donatur mengubah waktu ambil ${d[Donasi.nama]}. Lihat jam barunya.", sekarang, "pengajuan:${it[Pengajuan.id]}",
+                )
+            }
+        }
+        return detail(p, id)
+    }
+
+    /**
+     * Tutup semua yang masih berjalan milik satu akun, waktu akunnya dihapus atau diblokir.
+     * Panggil dari dalam transaction. Orang di seberangnya diberi tahu.
+     */
+    fun hentikanSemua(userId: UUID, sebab: String) {
+        val sekarang = clock.instant()
+        Donasi.selectAll().where {
+            (Donasi.donaturId eq userId) and (Donasi.status inList listOf(StatusDonasi.TERSEDIA, StatusDonasi.DIPROSES))
+        }.toList().forEach { tutupDonasi(it, StatusDonasi.DIBATALKAN, sebab) }
+        Pengajuan.selectAll().where { (Pengajuan.penerimaId eq userId) and (Pengajuan.status inList StatusPengajuan.AKTIF) }.toList().forEach {
+            ubahStatusPengajuan(it[Pengajuan.id], StatusPengajuan.DIBATALKAN)
+            if (it[Pengajuan.status] == StatusPengajuan.DISETUJUI) {
+                val d = kunciDonasi(it[Pengajuan.donasiId])
+                ubahStatusDonasi(d[Donasi.id], StatusDonasi.TERSEDIA)
+                tambahNotifikasi(
+                    d[Donasi.donaturId], "Permintaan dibatalkan",
+                    "Penerima ${d[Donasi.nama]} batal mengambil. Pangan bisa diminta lagi.", sekarang, "donasi:${d[Donasi.id]}",
+                )
+            }
+        }
+    }
+
+    /** Pengelola menghapus pangan yang melanggar aturan. Panggil dari dalam transaction. @return alamat fotonya. */
+    fun hapusOlehPengelola(id: UUID): String? {
+        val d = kunciDonasi(id)
+        if (d[Donasi.status] == StatusDonasi.DIHAPUS) throw ApiException(409, "Pangan ini sudah dihapus")
+        tutupDonasi(d, StatusDonasi.DIHAPUS, "Pangan ini dihapus karena melanggar aturan SemPat.")
+        Donasi.update({ Donasi.id eq id }) {
+            it[disembunyikan] = true
+            it[fotoUrl] = null
+        }
+        tambahNotifikasi(
+            d[Donasi.donaturId], "Panganmu dihapus pengelola",
+            "${d[Donasi.nama]} tidak sesuai aturan SemPat. Kalau ini keliru, tulis lewat Hubungi kami di Profil.",
+            clock.instant(), "donasi:$id",
+        )
+        return d[Donasi.fotoUrl]
+    }
+
+    private fun tutupDonasi(d: ResultRow, status: String, sebab: String) {
+        ubahStatusDonasi(d[Donasi.id], status)
+        pengajuanAktif(d[Donasi.id]).forEach {
+            ubahStatusPengajuan(it[Pengajuan.id], StatusPengajuan.DIBATALKAN)
+            tambahNotifikasi(
+                it[Pengajuan.penerimaId], "Pangan batal dibagikan",
+                "${d[Donasi.nama]}: $sebab Coba pangan lain di dekatmu.", clock.instant(), "pengajuan:${it[Pengajuan.id]}",
+            )
+        }
+    }
+
     // ---------- Pengajuan ----------
 
     fun ajukan(p: Pengguna, donasiId: UUID, req: AjukanRequest): PengajuanDto {
@@ -188,7 +274,7 @@ class DonasiService(private val db: Database, private val clock: Clock = Clock.s
         transaction(db) {
             val d = kunciDonasi(donasiId)
             val sekarang = clock.instant()
-            if (d[Donasi.status] != StatusDonasi.TERSEDIA || d[Donasi.batasAmbil] <= sekarang) {
+            if (d[Donasi.status] != StatusDonasi.TERSEDIA || d[Donasi.batasAmbil] <= sekarang || d[Donasi.disembunyikan]) {
                 throw ApiException(409, "Donasi ini sudah tidak tersedia")
             }
             val sudahAda = Pengajuan.selectAll().where {
@@ -196,6 +282,11 @@ class DonasiService(private val db: Database, private val clock: Clock = Clock.s
                     (Pengajuan.status inList StatusPengajuan.AKTIF)
             }.any()
             if (sudahAda) throw ApiException(409, "Kamu sudah mengajukan donasi ini")
+            // Supaya satu orang tidak memborong semua pangan di sekitarnya.
+            val berjalan = Pengajuan.selectAll().where { (Pengajuan.penerimaId eq p.id) and (Pengajuan.status inList StatusPengajuan.AKTIF) }.count()
+            if (berjalan >= MAKS_PERMINTAAN) {
+                throw ApiException(409, "Kamu masih punya $berjalan permintaan berjalan. Selesaikan atau batalkan salah satunya dulu, ya.")
+            }
 
             Pengajuan.insert {
                 it[Pengajuan.id] = id
@@ -269,6 +360,7 @@ class DonasiService(private val db: Database, private val clock: Clock = Clock.s
             if (d[Donasi.status] != StatusDonasi.TERSEDIA) throw ApiException(409, "Donasi ini sudah tidak tersedia")
 
             val sekarang = clock.instant()
+            if (d[Donasi.batasAmbil] <= sekarang) throw ApiException(409, "Waktu ambilnya sudah lewat. Tambah dulu waktunya, lalu setujui.")
             ubahStatusPengajuan(pengajuanId, StatusPengajuan.DISETUJUI)
             ubahStatusDonasi(d[Donasi.id], StatusDonasi.DIPROSES)
             tambahNotifikasi(
@@ -317,6 +409,37 @@ class DonasiService(private val db: Database, private val clock: Clock = Clock.s
                 d[Donasi.donaturId], "Pangan sudah diterima",
                 "${d[Donasi.nama]} telah diterima oleh penerima.", clock.instant(), "donasi:${d[Donasi.id]}",
             )
+        }
+        return pengajuanDto(p, pengajuanId)
+    }
+
+    /** Donatur menandai pangan sudah diambil, untuk penerima yang lupa atau tidak terbiasa menekan tombolnya. */
+    fun serahkan(p: Pengguna, pengajuanId: UUID): PengajuanDto = tutupPengambilan(p, pengajuanId) { aju, d ->
+        ubahStatusPengajuan(pengajuanId, StatusPengajuan.DITERIMA)
+        ubahStatusDonasi(d[Donasi.id], StatusDonasi.SELESAI)
+        tambahNotifikasi(
+            aju[Pengajuan.penerimaId], "Pangan sudah kamu ambil",
+            "Donatur menandai ${d[Donasi.nama]} sudah diserahkan kepadamu. Semoga bermanfaat.", clock.instant(), "pengajuan:$pengajuanId",
+        )
+    }
+
+    /** Penerima yang disetujui tidak datang: pangannya ditawarkan lagi kalau waktunya masih ada. */
+    fun tidakDatang(p: Pengguna, pengajuanId: UUID): PengajuanDto = tutupPengambilan(p, pengajuanId) { aju, d ->
+        ubahStatusPengajuan(pengajuanId, StatusPengajuan.TIDAK_DATANG)
+        ubahStatusDonasi(d[Donasi.id], if (d[Donasi.batasAmbil] > clock.instant()) StatusDonasi.TERSEDIA else StatusDonasi.HABIS)
+        tambahNotifikasi(
+            aju[Pengajuan.penerimaId], "Pangan tidak jadi diambil",
+            "Donatur menandai ${d[Donasi.nama]} tidak kamu ambil. Kalau tidak bisa datang, batalkan lebih awal, ya.", clock.instant(), "pengajuan:$pengajuanId",
+        )
+    }
+
+    private fun tutupPengambilan(p: Pengguna, pengajuanId: UUID, aksi: (pengajuan: ResultRow, donasi: ResultRow) -> Unit): PengajuanDto {
+        p.wajibDonatur()
+        transaction(db) {
+            val (aju, d) = kunciPengajuanDanDonasi(pengajuanId)
+            if (d[Donasi.donaturId] != p.id) throw ApiException(403, "Ini bukan donasimu")
+            if (aju[Pengajuan.status] != StatusPengajuan.DISETUJUI) throw ApiException(409, "Permintaan ini sudah selesai atau belum disetujui")
+            aksi(aju, d)
         }
         return pengajuanDto(p, pengajuanId)
     }
@@ -406,7 +529,8 @@ class DonasiService(private val db: Database, private val clock: Clock = Clock.s
             catatan = r[Pengajuan.catatan],
             buktiUrl = r[Pengajuan.buktiUrl],
             status = status,
-            noHpKontak = kontak.takeIf { status in listOf(StatusPengajuan.DISETUJUI, StatusPengajuan.DITERIMA) },
+            // Nomor akun yang sudah dihapus diganti huruf "x…" (ProfilService.hapusAkun).
+            noHpKontak = kontak?.takeIf { status in StatusPengajuan.TERHUBUNG && !it.startsWith("x") },
             dibuatPada = r[Pengajuan.dibuatPada].toString(),
             diperbaruiPada = r[Pengajuan.diperbaruiPada].toString(),
             fotoPenerima = r[Users.fotoProfil],
@@ -420,13 +544,14 @@ class DonasiService(private val db: Database, private val clock: Clock = Clock.s
         )
     }
 
+    private fun terhubung(p: Pengguna, donasiId: UUID) = Pengajuan.selectAll().where {
+        (Pengajuan.donasiId eq donasiId) and (Pengajuan.penerimaId eq p.id) and (Pengajuan.status inList StatusPengajuan.TERHUBUNG)
+    }.any()
+
     /** Donasi dilihat dari sisi [p]: alamat tepat hanya untuk pemilik dan penerima yang sudah disetujui. */
     private fun keDonasiDto(r: ResultRow, p: Pengguna): DonasiDto {
         val milikSendiri = r[Donasi.donaturId] == p.id
-        val tepat = milikSendiri || Pengajuan.selectAll().where {
-            (Pengajuan.donasiId eq r[Donasi.id]) and (Pengajuan.penerimaId eq p.id) and
-                (Pengajuan.status inList StatusPengajuan.TERHUBUNG)
-        }.any()
+        val tepat = milikSendiri || terhubung(p, r[Donasi.id])
         val dto = keDonasiDto(r)
         if (!tepat) {
             val (lat, lng) = titikSamar(r[Donasi.donaturId], dto.latitude, dto.longitude)
@@ -442,7 +567,11 @@ class DonasiService(private val db: Database, private val clock: Clock = Clock.s
         }.count().toInt()
         return dto.copy(
             permintaanMenunggu = menunggu,
-            patokan = ProfilService.lokasi(r[Donasi.donaturId])?.patokan.orEmpty(),
+            // Donasi lama belum menyimpan patokan; pakai yang di profil hanya kalau tempatnya sama.
+            patokan = r[Donasi.patokan].ifBlank {
+                ProfilService.lokasi(r[Donasi.donaturId])?.takeIf { it.alamat == r[Donasi.alamatAmbil] }?.patokan.orEmpty()
+            },
+            disembunyikan = r[Donasi.disembunyikan],
         )
     }
 
@@ -467,7 +596,8 @@ class DonasiService(private val db: Database, private val clock: Clock = Clock.s
     )
 
     companion object {
-        val STATUS_DONASI = setOf(StatusDonasi.TERSEDIA, StatusDonasi.DIPROSES, StatusDonasi.SELESAI, StatusDonasi.DIBATALKAN)
+        val STATUS_DONASI = setOf(StatusDonasi.TERSEDIA, StatusDonasi.DIPROSES, StatusDonasi.SELESAI, StatusDonasi.DIBATALKAN, StatusDonasi.HABIS, StatusDonasi.DIHAPUS)
+        const val MAKS_PERMINTAAN = 5
 
         fun parseWaktu(input: String): Instant = try {
             OffsetDateTime.parse(input).toInstant()

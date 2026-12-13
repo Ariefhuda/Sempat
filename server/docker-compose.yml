@@ -33,6 +33,11 @@ services:
       NIK_SECRET: ${NIK_SECRET}
       OTP_DEV_MODE: ${OTP_DEV_MODE:-false}
       FONNTE_TOKEN: ${FONNTE_TOKEN:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      FIREBASE_SERVICE_ACCOUNT: ${FIREBASE_SERVICE_ACCOUNT:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      DATA_CONTOH: ${DATA_CONTOH:-false}
+      CONTOH_PASSWORD: ${CONTOH_PASSWORD:-}
       FOTO_DIR: /data/foto
     volumes:
       # Foto profil / pangan / bukti. Database hanya menyimpan alamatnya (/foto/<uuid>.jpg).

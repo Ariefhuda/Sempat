@@ -38,7 +38,7 @@ data class DonasiDto(
     /** Hanya terisi di daftar pangan terdekat (GET /donasi). */
     val jarakKm: Double? = null,
     val batasAmbil: String,
-    /** TERSEDIA | DIPROSES | SELESAI | DIBATALKAN */
+    /** TERSEDIA | DIPROSES | SELESAI | DIBATALKAN | HABIS | DIHAPUS */
     val status: String,
     val dibuatPada: String,
     val fotoDonatur: String? = null,
@@ -51,6 +51,8 @@ data class DonasiDto(
     val radiusKm: Int = 10,
     /** Permintaan yang belum dijawab. Hanya terisi untuk donatur pemiliknya. */
     val permintaanMenunggu: Int = 0,
+    /** Banyak dilaporkan, jadi sementara tidak tampil ke penerima. */
+    val disembunyikan: Boolean = false,
 )
 
 @Serializable
@@ -67,7 +69,7 @@ data class PengajuanDto(
     val namaPenerima: String,
     val catatan: String,
     val buktiUrl: String?,
-    /** MENUNGGU | DISETUJUI | DITOLAK | DITERIMA | DIBATALKAN */
+    /** MENUNGGU | DISETUJUI | DITOLAK | DITERIMA | DIBATALKAN | HABIS | TIDAK_DATANG */
     val status: String,
     /**
      * Nomor HP pihak lain (donatur untuk penerima, penerima untuk donatur).
@@ -94,4 +96,11 @@ data class RingkasanDonaturDto(
     val totalBeratGram: Long,
     val jumlahSelesai: Long,
     val jumlahAktif: Long,
+)
+
+
+@Serializable
+data class UbahWaktuRequest(
+    /** ISO-8601, sama dengan [BuatDonasiRequest.batasAmbil]. */
+    val batasAmbil: String,
 )

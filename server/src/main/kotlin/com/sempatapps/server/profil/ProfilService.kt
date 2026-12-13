@@ -1,5 +1,13 @@
 package com.sempatapps.server.profil
 
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
+import org.jetbrains.exposed.sql.deleteWhere
+import com.sempatapps.server.donasi.DonasiService
+import com.sempatapps.server.db.StatusAkun
+import com.sempatapps.server.db.Perangkat
+import com.sempatapps.server.db.Notifikasi
+import com.sempatapps.server.db.Kebutuhan
+import com.sempatapps.server.db.Donasi
 import com.sempatapps.server.auth.ApiException
 import com.sempatapps.server.auth.LokasiDto
 import com.sempatapps.server.db.Lokasi
@@ -70,6 +78,49 @@ class ProfilService(private val db: Database) {
         }
         foto.hapus(lama)
         return ambil(userId)
+    }
+
+    fun ubahNama(userId: UUID, nama: String): ProfilDto {
+        val bersih = nama.trim().replace(Regex("\\s+"), " ")
+        if (bersih.count(Char::isLetter) < 2) throw ApiException(400, "Nama minimal dua huruf")
+        transaction(db) { Users.update({ Users.id eq userId }) { it[Users.nama] = bersih.take(100) } }
+        return ambil(userId)
+    }
+
+    /**
+     * Hapus akun atas permintaan orangnya. Barisnya dipertahankan tanpa data pribadi, supaya riwayat
+     * orang yang pernah menerima atau memberi pangan kepadanya tidak rusak. Nomor HP-nya bisa dipakai daftar lagi.
+     */
+    fun hapusAkun(userId: UUID, donasi: DonasiService, foto: FotoService) {
+        val berkas = transaction(db) {
+            donasi.hentikanSemua(userId, "Pemilik akunnya berhenti memakai SemPat.")
+            val u = Users.selectAll().where { Users.id eq userId }.single()
+            val fotoPangan = Donasi.selectAll().where { Donasi.donaturId eq userId }.map { it[Donasi.fotoUrl] }
+            Donasi.update({ Donasi.donaturId eq userId }) {
+                it[alamatAmbil] = "-"
+                it[patokan] = ""
+                it[latitude] = 0.0
+                it[longitude] = 0.0
+                it[fotoUrl] = null
+            }
+            Lokasi.deleteWhere { Lokasi.userId eq userId }
+            Kebutuhan.deleteWhere { Kebutuhan.userId eq userId }
+            Perangkat.deleteWhere { Perangkat.userId eq userId }
+            Notifikasi.deleteWhere { Notifikasi.userId eq userId }
+            Users.update({ Users.id eq userId }) {
+                it[nama] = "Akun dihapus"
+                it[noHp] = "x" + userId.toString().filter { c -> c != '-' }.take(19)
+                it[nikHash] = null
+                it[nikTampil] = null
+                it[tanggalLahir] = null
+                it[kabupatenKota] = "-"
+                it[passwordHash] = "-"
+                it[fotoProfil] = null
+                it[status] = StatusAkun.DIHAPUS
+            }
+            fotoPangan + u[Users.fotoProfil]
+        }
+        berkas.forEach(foto::hapus)
     }
 
     fun ubahLokasi(userId: UUID, lokasi: LokasiDto): ProfilDto {

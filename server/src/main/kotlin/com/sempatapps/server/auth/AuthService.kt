@@ -1,5 +1,9 @@
 package com.sempatapps.server.auth
 
+import java.time.temporal.ChronoUnit
+import com.sempatapps.server.keamanan.PembatasCoba
+import com.sempatapps.server.db.Perangkat
+import com.sempatapps.server.db.StatusAkun
 import com.sempatapps.server.db.KodeOtp
 import com.sempatapps.server.db.Lokasi
 import com.sempatapps.server.db.Users
@@ -208,15 +212,73 @@ class AuthService(
     fun masuk(request: MasukRequest): SesiResponse {
         val noHp = runCatching { normalisasiNoHp(request.noHp) }.getOrNull()
             ?: throw ApiException(401, SALAH_MASUK)
+        pembatas.periksa(noHp)
         val baris = transaction(db) { Users.selectAll().where { Users.noHp eq noHp }.singleOrNull() }
         // Tetap jalankan bcrypt walau user tidak ada, supaya waktu respons tidak membocorkan nomor terdaftar.
         val hash = baris?.get(Users.passwordHash) ?: HASH_PALSU
-        if (!BCrypt.checkpw(request.password, hash) || baris == null) throw ApiException(401, SALAH_MASUK)
+        if (!BCrypt.checkpw(request.password, hash) || baris == null) {
+            pembatas.catatSalah(noHp)
+            throw ApiException(401, SALAH_MASUK)
+        }
+        pembatas.berhasil(noHp)
 
         return sesiUntuk(baris)
     }
 
+    /** Pesan kenapa token sesi ini tidak berlaku lagi, atau null kalau masih berlaku. */
+    fun sebabDitolak(id: UUID, tokenDibuat: Instant?): String? {
+        val u = transaction(db) { Users.selectAll().where { Users.id eq id }.singleOrNull() }
+        val sejak = u?.get(Users.sesiSejak)
+        return when {
+            u == null || u[Users.status] == StatusAkun.DIHAPUS -> "Akun tidak ditemukan. Silakan masuk lagi."
+            u[Users.status] == StatusAkun.DIBLOKIR -> DIBLOKIR
+            sejak != null && (tokenDibuat == null || tokenDibuat < sejak) -> "Password akun ini baru diganti. Silakan masuk lagi."
+            else -> null
+        }
+    }
+
+    /** Ganti password. HP lain yang masih masuk ikut dikeluarkan; HP ini dapat token baru. */
+    fun gantiPassword(userId: UUID, request: GantiPasswordRequest): SesiResponse {
+        val u = akunSungguhan(userId)
+        validasiPassword(request.passwordBaru)
+        val kode = request.kode
+        if (kode != null) cocokkanKode(u[Users.noHp], kode) else wajibPasswordBenar(u, request.passwordLama.orEmpty())
+        val baris = transaction(db) {
+            Users.update({ Users.id eq userId }) {
+                it[passwordHash] = BCrypt.hashpw(request.passwordBaru, BCrypt.gensalt())
+                // Waktu di token hanya sampai detik, jadi dibulatkan supaya token baru di bawah tidak ikut tertolak.
+                it[sesiSejak] = Instant.now().truncatedTo(ChronoUnit.SECONDS)
+            }
+            Perangkat.deleteWhere { Perangkat.userId eq userId }
+            Users.selectAll().where { Users.id eq userId }.single()
+        }
+        return sesiUntuk(baris)
+    }
+
+    /** Password dicek ulang sebelum akun dihapus, supaya HP yang tertinggal tidak bisa dipakai menghapusnya. */
+    fun pastikanBolehHapus(userId: UUID, password: String) = wajibPasswordBenar(akunSungguhan(userId), password)
+
+    private fun akunSungguhan(userId: UUID): ResultRow {
+        val u = transaction(db) { Users.selectAll().where { Users.id eq userId }.single() }
+        if (u[Users.contoh]) throw ApiException(403, "Ini akun contoh, jadi bagian ini tidak bisa diubah.")
+        return u
+    }
+
+    private fun wajibPasswordBenar(u: ResultRow, password: String) {
+        val kunci = "akun:${u[Users.id]}"
+        pembatas.periksa(kunci)
+        // 400, bukan 401: 401 membuat app mengira sesinya berakhir.
+        if (!BCrypt.checkpw(password, u[Users.passwordHash])) {
+            pembatas.catatSalah(kunci)
+            throw ApiException(400, "Password yang sekarang salah")
+        }
+        pembatas.berhasil(kunci)
+    }
+
+    private val pembatas = PembatasCoba(maks = 10, clock = clock)
+
     private fun sesiUntuk(baris: ResultRow): SesiResponse {
+        if (baris[Users.status] == StatusAkun.DIBLOKIR) throw ApiException(403, DIBLOKIR)
         val id = baris[Users.id]
         return SesiResponse(
             token = tokens.buatTokenSesi(id, baris[Users.peran]),
@@ -235,6 +297,7 @@ class AuthService(
         private val JEDA_KIRIM_ULANG = Duration.ofSeconds(60)
         private const val MAKS_SALAH = 5
         private const val MAKS_KIRIM_PER_JAM = 6
+        const val DIBLOKIR = "Akun ini dihentikan pengelola karena melanggar aturan SemPat."
         private const val SALAH_MASUK = "Nomor HP atau password salah"
         private val HASH_PALSU = BCrypt.hashpw("tidak-dipakai", BCrypt.gensalt())
     }

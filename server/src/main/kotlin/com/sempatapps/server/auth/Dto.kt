@@ -60,3 +60,14 @@ class ApiException(val status: Int, override val message: String) : RuntimeExcep
 
 @Serializable
 data class MasukRequest(val noHp: String, val password: String)
+
+
+@Serializable
+data class UbahNamaRequest(val nama: String)
+
+/** Isi salah satu: [passwordLama], atau [kode] dari /auth/masuk/otp/kirim kalau lupa. */
+@Serializable
+data class GantiPasswordRequest(val passwordBaru: String, val passwordLama: String? = null, val kode: String? = null)
+
+@Serializable
+data class HapusAkunRequest(val password: String)

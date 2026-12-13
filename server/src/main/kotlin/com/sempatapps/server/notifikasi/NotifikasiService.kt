@@ -62,6 +62,12 @@ class NotifikasiService(private val db: Database) {
             }
     }
 
+    fun tandaiSemuaDibaca(userId: UUID) {
+        transaction(db) {
+            Notifikasi.update({ (Notifikasi.userId eq userId) and (Notifikasi.dibaca eq false) }) { it[dibaca] = true }
+        }
+    }
+
     fun tandaiDibaca(userId: UUID, id: UUID) {
         val diubah = transaction(db) {
             Notifikasi.update({ (Notifikasi.id eq id) and (Notifikasi.userId eq userId) }) { it[dibaca] = true }

@@ -1,5 +1,6 @@
 package com.sempatapps.server.chat
 
+import com.sempatapps.server.db.StatusAkun
 import com.sempatapps.server.auth.ApiException
 import com.sempatapps.server.auth.Pengguna
 import com.sempatapps.server.db.Donasi
@@ -134,7 +135,8 @@ class ChatService(private val db: Database, private val clock: Clock = Clock.sys
             lawanId = lawanId.toString(),
             namaLawan = lawan[Users.nama].rapikanNama(),
             fotoLawan = lawan[Users.fotoProfil],
-            noHpLawan = lawan[Users.noHp],
+            // Akun yang sudah dihapus tidak punya nomor lagi.
+            noHpLawan = lawan[Users.noHp].takeIf { lawan[Users.status] != StatusAkun.DIHAPUS }.orEmpty(),
             namaPangan = r[Donasi.nama],
             status = r[Pengajuan.status],
             pesanTerakhir = terakhir?.get(Pesan.isi),

@@ -77,7 +77,7 @@ class SekitarService(private val db: Database, private val clock: Clock = Clock.
             .selectAll()
             .where {
                 (Donasi.status eq StatusDonasi.TERSEDIA) and (Donasi.batasAmbil greater clock.instant()) and
-                    (Users.id neq p.id)
+                    (Users.id neq p.id) and (Donasi.disembunyikan eq false)
             }
             .groupBy { it[Users.id] }
             .map { (_, baris) ->

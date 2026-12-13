@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Pengelola SemPat</title>
+<style>
+  :root { --hijau:#0b6b62; --hijau-tua:#084d47; --muda:#e3f3f1; --latar:#f6faf9; --garis:#d5e2e0; --tinta:#17302d; --redup:#526a66; --merah:#b3261e; --jingga:#8a4b00; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--latar); color:var(--tinta); font:16px/1.5 system-ui, "Segoe UI", sans-serif; }
+  header { background:var(--hijau); color:#fff; padding:16px 24px; display:flex; align-items:center; gap:16px; }
+  header h1 { font-size:20px; margin:0; flex:1; }
+  main { max-width:980px; margin:0 auto; padding:24px 16px 64px; }
+  button { font:inherit; font-weight:600; min-height:44px; padding:8px 16px; border-radius:22px; border:1.5px solid var(--hijau); background:#fff; color:var(--hijau-tua); cursor:pointer; }
+  button.utama { background:var(--hijau); color:#fff; }
+  button.bahaya { border-color:var(--merah); color:var(--merah); }
+  button:disabled { opacity:.5; cursor:default; }
+  button:focus-visible, input:focus-visible { outline:3px solid #f2a33a; outline-offset:2px; }
+  input { font:inherit; width:100%; min-height:48px; padding:10px 14px; border:1.5px solid #8aa39f; border-radius:12px; background:#fff; color:inherit; }
+  .kartu { background:#fff; border:1px solid var(--garis); border-radius:16px; padding:16px; margin-bottom:12px; }
+  .angka { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:12px; margin-bottom:20px; }
+  .angka .kartu { margin:0; }
+  .angka b { display:block; font-size:28px; line-height:1.2; }
+  nav { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:16px; }
+  nav button[aria-current="true"] { background:var(--hijau); color:#fff; }
+  .baris { display:flex; gap:16px; align-items:flex-start; }
+  .baris > div { flex:1; min-width:0; overflow-wrap:anywhere; }
+  .baris img { width:96px; height:96px; object-fit:cover; border-radius:12px; background:var(--muda); flex:none; }
+  h2 { font-size:18px; margin:0 0 4px; }
+  p { margin:4px 0; }
+  .kecil { color:var(--redup); font-size:15px; }
+  .label { display:inline-block; padding:2px 10px; border-radius:12px; font-size:14px; font-weight:600; background:var(--muda); color:var(--hijau-tua); margin:0 6px 4px 0; }
+  .label.awas { background:#fdeceb; color:var(--merah); }
+  .label.tunda { background:#fff1dc; color:var(--jingga); }
+  .aksi { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+  #masuk { max-width:380px; margin:10vh auto 0; }
+  #pesan { min-height:24px; color:var(--merah); font-weight:600; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<header><h1>Pengelola SemPat</h1><button id="keluar" hidden>Keluar</button></header>
+<main>
+  <form id="masuk" class="kartu">
+    <h2>Masuk sebagai pengelola</h2>
+    <p><label for="sandi">Password pengelola</label></p>
+    <input id="sandi" type="password" autocomplete="current-password" required>
+    <div class="aksi"><button class="utama">Masuk</button></div>
+  </form>
+  <p id="pesan" role="alert"></p>
+  <section id="isi" hidden>
+    <div class="angka" id="angka"></div>
+    <nav id="tab">
+      <button data-tab="laporan">Laporan baru</button>
+      <button data-tab="riwayat">Laporan selesai</button>
+      <button data-tab="pangan">Semua pangan</button>
+      <button data-tab="pengguna">Pengguna</button>
+    </nav>
+    <p id="kotak-cari" hidden><label for="cari">Cari nama</label><input id="cari" type="search"></p>
+    <div id="daftar" aria-live="polite"></div>
+  </section>
+</main>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+// sessionStorage: hilang sendiri waktu tab ditutup.
+let token = sessionStorage.getItem("admin");
+let tab = "laporan";
+let urutan = 0;
+
+/** Semua tulisan dipasang sebagai teks, bukan HTML, jadi isi kiriman pengguna tidak bisa menjalankan kode. */
+function el(nama, atribut = {}, ...anak) {
+  const e = document.createElement(nama);
+  for (const [k, v] of Object.entries(atribut)) k === "onclick" ? e.addEventListener("click", v) : e.setAttribute(k, v);
+  e.append(...anak.filter((a) => a !== null && a !== undefined));
+  return e;
+}
+
+async function api(path, metode = "GET", isi) {
+  const r = await fetch("/admin/api" + path, {
+    method: metode,
+    headers: { ...(token ? { Authorization: "Bearer " + token } : {}), ...(isi ? { "Content-Type": "application/json" } : {}) },
+    body: isi ? JSON.stringify(isi) : undefined,
+  });
+  const data = r.status === 204 ? null : await r.json().catch(() => null);
+  if (!r.ok) {
+    if (r.status === 401 && token) keluar();
+    throw new Error(data?.pesan ?? "Server sedang bermasalah. Coba lagi.");
+  }
+  return data;
+}
+
+function keluar() {
+  token = null;
+  sessionStorage.removeItem("admin");
+  tampil();
+}
+
+async function coba(aksi) {
+  $("pesan").textContent = "";
+  try { await aksi(); } catch (e) { $("pesan").textContent = e.message; }
+}
+
+function tombol(teks, kelas, tanya, path) {
+  return el("button", { class: kelas, onclick: () => {
+    if (tanya && !confirm(tanya)) return;
+    coba(async () => { await api(path, "POST"); await muat(); });
+  } }, teks);
+}
+
+const waktu = (t) => new Date(t).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" });
+const STATUS = { TERSEDIA: "Tersedia", DIPROSES: "Akan diambil", SELESAI: "Selesai", DIBATALKAN: "Dibatalkan", HABIS: "Waktu habis", DIHAPUS: "Dihapus", AKTIF: "Aktif", DIBLOKIR: "Diblokir" };
+const label = (teks, kelas = "") => el("span", { class: "label " + kelas }, teks);
+
+function isiPangan(p) {
+  return el("div", { class: "baris" },
+    p.fotoUrl ? el("img", { src: p.fotoUrl, alt: "Foto " + p.nama, loading: "lazy" }) : null,
+    el("div", {},
+      el("h2", {}, p.nama),
+      label(STATUS[p.status] ?? p.status),
+      p.disembunyikan && p.status !== "DIHAPUS" ? label("Disembunyikan", "awas") : null,
+      p.jumlahLaporan > 0 ? label(p.jumlahLaporan + " laporan", "tunda") : null,
+      el("p", {}, p.jumlah + ", dari " + p.namaDonatur),
+      p.catatan ? el("p", { class: "kecil" }, p.catatan) : null,
+      el("p", { class: "kecil" }, waktu(p.dibuatPada))));
+}
+
+function aksiPangan(p) {
+  if (p.status === "DIHAPUS") return [];
+  return [
+    p.disembunyikan || p.jumlahLaporan > 0
+      ? tombol("Tidak masalah, tampilkan", "utama", null, `/pangan/${p.id}/pulihkan`) : null,
+    p.disembunyikan ? null : tombol("Sembunyikan", "", null, `/pangan/${p.id}/sembunyikan`),
+    tombol("Hapus pangan", "bahaya", `Hapus "${p.nama}"? Ini tidak bisa dikembalikan, dan donaturnya diberi tahu.`, `/pangan/${p.id}/hapus`),
+  ];
+}
+
+function aksiPengguna(u) {
+  if (u.status === "DIBLOKIR") return tombol("Buka blokir", "", null, `/pengguna/${u.id}/buka`);
+  if (u.status !== "AKTIF") return null;
+  return tombol("Blokir " + u.nama, "bahaya", `Blokir ${u.nama}? Akunnya langsung keluar dan semua yang berjalan dibatalkan.`, `/pengguna/${u.id}/blokir`);
+}
+
+function isiPengguna(u) {
+  return el("div", {},
+    el("h2", {}, u.nama),
+    label(u.peran === "DONOR" ? "Donatur" : "Penerima"),
+    u.status !== "AKTIF" ? label(STATUS[u.status] ?? u.status, "awas") : null,
+    u.contoh ? label("Akun contoh", "tunda") : null,
+    el("p", { class: "kecil" }, u.kota + ", " + u.noHp));
+}
+
+function kartuLaporan(l) {
+  const judul = { PANGAN: "Laporan pangan", ORANG: "Laporan orang", BANTUAN: "Minta bantuan" }[l.jenis];
+  return el("article", { class: "kartu" },
+    label(judul, l.jenis === "BANTUAN" ? "" : "awas"),
+    el("h2", {}, l.alasan),
+    l.keterangan ? el("p", {}, "“" + l.keterangan + "”") : null,
+    el("p", { class: "kecil" }, `Dari ${l.pelapor}${l.noHpPelapor ? " (+" + l.noHpPelapor + ")" : ""}, ${waktu(l.dibuatPada)}`),
+    l.jenis === "PANGAN" && l.pangan ? isiPangan(l.pangan) : null,
+    l.jenis === "ORANG" && l.terlapor ? isiPengguna(l.terlapor) : null,
+    tab !== "laporan" ? null : el("div", { class: "aksi" },
+      ...(l.jenis === "PANGAN" && l.pangan ? aksiPangan(l.pangan) : []),
+      l.terlapor ? aksiPengguna(l.terlapor) : null,
+      tombol("Tandai selesai", "", null, `/laporan/${l.id}/selesai`)));
+}
+
+async function muat() {
+  const ke = ++urutan;
+  const cari = encodeURIComponent($("cari").value);
+  const [angka, data] = await Promise.all([
+    api("/ringkasan"),
+    tab === "pangan" ? api("/pangan?cari=" + cari) : tab === "pengguna" ? api("/pengguna?cari=" + cari) : api("/laporan?selesai=" + (tab === "riwayat")),
+  ]);
+  if (ke !== urutan) return; // sudah pindah tab selagi memuat
+  $("angka").replaceChildren(...[["Laporan baru", angka.laporanBaru], ["Pangan disembunyikan", angka.disembunyikan], ["Pangan tersedia", angka.panganTersedia], ["Pengguna aktif", angka.pengguna], ["Akun diblokir", angka.diblokir]]
+    .map(([nama, n]) => el("div", { class: "kartu" }, el("b", {}, String(n)), nama)));
+  const kartu = data.map((d) => tab === "pangan" ? el("article", { class: "kartu" }, isiPangan(d), el("div", { class: "aksi" }, ...aksiPangan(d)))
+    : tab === "pengguna" ? el("article", { class: "kartu" }, isiPengguna(d), el("div", { class: "aksi" }, aksiPengguna(d)))
+    : kartuLaporan(d));
+  $("daftar").replaceChildren(...(kartu.length ? kartu : [el("div", { class: "kartu" }, tab === "laporan" ? "Tidak ada laporan baru." : "Tidak ada yang ditemukan.")]));
+}
+
+function tampil() {
+  $("masuk").hidden = !!token;
+  $("isi").hidden = $("keluar").hidden = !token;
+  if (!token) { $("daftar").replaceChildren(); $("angka").replaceChildren(); return; }
+  for (const b of $("tab").children) b.setAttribute("aria-current", String(b.dataset.tab === tab));
+  $("kotak-cari").hidden = tab !== "pangan" && tab !== "pengguna";
+  coba(muat);
+}
+
+$("masuk").addEventListener("submit", (e) => {
+  e.preventDefault();
+  coba(async () => {
+    token = (await api("/masuk", "POST", { password: $("sandi").value })).token;
+    sessionStorage.setItem("admin", token);
+    $("sandi").value = "";
+    tampil();
+  });
+});
+$("tab").addEventListener("click", (e) => {
+  if (!e.target.dataset.tab) return;
+  tab = e.target.dataset.tab;
+  $("cari").value = "";
+  tampil();
+});
+let jeda;
+$("cari").addEventListener("input", () => { clearTimeout(jeda); jeda = setTimeout(() => coba(muat), 300); });
+$("keluar").addEventListener("click", keluar);
+tampil();
+</script>
+</body>
+</html>

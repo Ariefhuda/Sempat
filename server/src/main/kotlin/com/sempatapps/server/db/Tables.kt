@@ -22,6 +22,10 @@ object Users : Table("users") {
     val fotoProfil = varchar("foto_profil", 100).nullable()
     /** true = akun contoh dari DataContoh.kt (bukan orang sungguhan), tidak pernah dikirimi WhatsApp. */
     val contoh = bool("contoh").default(false)
+    /** Lihat [StatusAkun]. */
+    val status = varchar("status", 16).default(StatusAkun.AKTIF)
+    /** Token sesi yang dibuat sebelum waktu ini tidak berlaku lagi (password diganti). */
+    val sesiSejak = timestamp("sesi_sejak").nullable()
     val dibuatPada = timestamp("dibuat_pada")
 
     override val primaryKey = PrimaryKey(id)
@@ -61,12 +65,17 @@ object Donasi : Table("donasi") {
     val catatan = varchar("catatan", 500).default("")
     val fotoUrl = varchar("foto_url", 500).nullable()
     val alamatAmbil = varchar("alamat_ambil", 255)
+    val patokan = varchar("patokan", 255).default("")
     val latitude = double("latitude")
     val longitude = double("longitude")
     val batasAmbil = timestamp("batas_ambil")
     /** Sejauh apa donasi ini ditawarkan ke penerima. Dipilih donatur: 1, 3, 5, atau 10 km. */
     val radiusKm = integer("radius_km").default(10)
     val status = varchar("status", 16).index()
+    /** true = tidak tampil ke penerima karena banyak dilaporkan, menunggu diperiksa pengelola. */
+    val disembunyikan = bool("disembunyikan").default(false)
+    /** Pengingat terakhir yang sudah dikirim, lihat PenjagaWaktu. 0 = belum ada. */
+    val pengingat = integer("pengingat").default(0)
     val dibuatPada = timestamp("dibuat_pada")
     val diperbaruiPada = timestamp("diperbarui_pada")
 
@@ -136,23 +145,55 @@ object Perangkat : Table("perangkat") {
     override val primaryKey = PrimaryKey(token)
 }
 
+/** Laporan pengguna dan permintaan bantuan, dibaca pengelola di /admin. */
+object Laporan : Table("laporan") {
+    val id = uuid("id")
+    val jenis = varchar("jenis", 16) // lihat [JenisLaporan]
+    val pelaporId = uuid("pelapor_id").references(Users.id).index()
+    val donasiId = uuid("donasi_id").references(Donasi.id).nullable().index()
+    val terlaporId = uuid("terlapor_id").references(Users.id).nullable()
+    val alasan = varchar("alasan", 80)
+    val keterangan = varchar("keterangan", 500).default("")
+    /** Sudah diperiksa pengelola. */
+    val selesai = bool("selesai").default(false)
+    val dibuatPada = timestamp("dibuat_pada")
+
+    override val primaryKey = PrimaryKey(id)
+}
+
+object JenisLaporan {
+    const val PANGAN = "PANGAN"
+    const val ORANG = "ORANG"
+    const val BANTUAN = "BANTUAN"
+}
+
+object StatusAkun {
+    const val AKTIF = "AKTIF"
+    const val DIBLOKIR = "DIBLOKIR" // oleh pengelola
+    const val DIHAPUS = "DIHAPUS"   // oleh orangnya sendiri, data pribadinya sudah dikosongkan
+}
+
 object StatusDonasi {
     const val TERSEDIA = "TERSEDIA"     // bisa diajukan penerima
     const val DIPROSES = "DIPROSES"     // satu pengajuan sudah disetujui, menunggu diambil
     const val SELESAI = "SELESAI"       // sudah diterima penerima
     const val DIBATALKAN = "DIBATALKAN"
+    const val HABIS = "HABIS"           // waktu ambilnya lewat; donatur bisa menambah waktu
+    const val DIHAPUS = "DIHAPUS"       // dihapus pengelola karena melanggar aturan
 }
 
 object StatusPengajuan {
     const val MENUNGGU = "MENUNGGU"
     const val DISETUJUI = "DISETUJUI"
     const val DITOLAK = "DITOLAK"
-    const val DITERIMA = "DITERIMA"     // penerima konfirmasi sudah menerima pangan
+    const val DITERIMA = "DITERIMA"     // pangan sudah di tangan penerima
     const val DIBATALKAN = "DIBATALKAN"
+    const val HABIS = "HABIS"           // waktu ambil lewat sebelum donatur menjawab
+    const val TIDAK_DATANG = "TIDAK_DATANG" // disetujui, tapi penerima tidak mengambil
     val AKTIF = listOf(MENUNGGU, DISETUJUI)
     /** Alamat tepat, nomor HP, dan chat baru terbuka di status ini. */
     val TERHUBUNG = listOf(DISETUJUI, DITERIMA)
 }
 
 /** Urutan penting: tabel yang direferensikan dibuat lebih dulu. */
-val SEMUA_TABEL = arrayOf(Users, Lokasi, KodeOtp, Donasi, Pengajuan, Notifikasi, Pesan, Kebutuhan, Perangkat)
+val SEMUA_TABEL = arrayOf(Users, Lokasi, KodeOtp, Donasi, Pengajuan, Notifikasi, Pesan, Kebutuhan, Perangkat, Laporan)

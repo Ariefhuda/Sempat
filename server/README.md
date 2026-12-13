@@ -27,7 +27,7 @@ Kenapa begini:
 | --- | --- | --- |
 | Proxmox LXC (Debian) | "komputer" kecil tempat semua jalan | Proxmox |
 | Docker + Docker Compose | menjalankan 3 container di bawah dengan satu perintah | di dalam LXC |
-| `db` – MySQL 8.4 | database: `users`, `lokasi`, `kode_otp`, `donasi`, `pengajuan`, `notifikasi`, `pesan`, `kebutuhan`, `perangkat` | container |
+| `db` – MySQL 8.4 | database: `users`, `lokasi`, `kode_otp`, `donasi`, `pengajuan`, `notifikasi`, `pesan`, `kebutuhan`, `perangkat`, `laporan` | container |
 | `api` – server Ktor (folder ini) | semua endpoint (lihat tabel Endpoint di bawah) | container |
 | `phpmyadmin` | lihat & ubah isi database lewat browser | container |
 | `cloudflared` | membuka `api` dan `phpmyadmin` ke internet lewat Cloudflare Tunnel | container |
@@ -172,6 +172,19 @@ docker compose exec db sh -c 'mysqldump -u sempat -p"$MYSQL_PASSWORD" --no-table
 - Kunci Gemini (`GEMINI_API_KEY`) dan akun layanan Firebase (`FIREBASE_SERVICE_ACCOUNT`) hanya ada di server,
   tidak pernah di APK. Keduanya boleh kosong: saran AI dan push tidak jalan, fitur lain tetap normal.
 - Alamat lengkap dan nomor HP baru terlihat setelah permintaan disetujui. Di peta, letak orang digeser sedikit.
+- Setelah 10 kali salah password, nomor itu harus menunggu 15 menit.
+- Ganti password membuat semua sesi lama tidak berlaku. Akun yang dihapus kehilangan nama, nomor HP, alamat, dan fotonya.
+
+## Halaman pengelola
+
+Isi `ADMIN_PASSWORD` (minimal 10 huruf atau angka), lalu buka `https://alamat-server/admin` di browser.
+Di sana pengelola bisa membaca laporan dan pesan bantuan, menyembunyikan, menampilkan lagi, atau menghapus pangan,
+dan memblokir akun. Kalau `ADMIN_PASSWORD` kosong, halamannya tidak ada (404).
+
+Pangan yang dilaporkan **lebih dari 5 orang berbeda** disembunyikan otomatis sampai diperiksa pengelola.
+
+Server juga mengecek waktu tiap 2 menit: donasi yang lewat batas menjadi `HABIS`, penerima diingatkan kurang dari
+1 jam sebelum batas, dan donatur ditanya 1 jam setelah batas kalau belum ada kabar.
 
 ## Data contoh
 
@@ -221,6 +234,10 @@ Error selalu berbentuk `{ "pesan": "..." }`; `401` = belum/sesi habis, `403` = p
 | PUT, DELETE 🔒 | `/me/foto` | gambar JPG/PNG/WebP, maks. 3 MB | profil terbaru |
 | PUT, DELETE 🔒 | `/me/perangkat` | `{ "token" }` (token FCM) | `204` |
 | PUT 🔒 | `/me/lokasi` | `{ "latitude", "longitude", "alamat", "patokan" }` | profil terbaru |
+| PUT 🔒 | `/me/nama` | `{ "nama" }` | profil terbaru |
+| PUT 🔒 | `/me/password` | `{ "passwordBaru", "passwordLama" atau "kode" }` | `{ "token", "user" }` baru; kode dari `/auth/masuk/otp/kirim` |
+| POST 🔒 | `/me/hapus` | `{ "password" }` | `204`, akun dihapus |
+| POST 🔒 | `/me/bantuan` | `{ "alasan", "keterangan" }` | `204`, pesan masuk ke halaman pengelola (maks. 5 sehari) |
 
 **Donasi** (D = hanya donatur, P = hanya penerima)
 
@@ -232,6 +249,8 @@ Error selalu berbentuk `{ "pesan": "..." }`; `401` = belum/sesi habis, `403` = p
 | GET 🔒 | `/donasi/saya/ringkasan` | D | – | `{ totalBeratGram, jumlahSelesai, jumlahAktif }` |
 | GET 🔒 | `/donasi/{id}` | semua | – | detail donasi |
 | POST 🔒 | `/donasi/{id}/batal` | D pemilik | – | donasi `DIBATALKAN`, pengajuan aktif ikut batal |
+| PUT 🔒 | `/donasi/{id}/waktu` | D pemilik | `{ batasAmbil }` | waktu ambil baru; donasi `HABIS` tampil lagi |
+| POST 🔒 | `/donasi/{id}/lapor` | semua | `{ alasan, keterangan? }` | `204` |
 | GET 🔒 | `/donasi/{id}/pengajuan` | D pemilik | – | daftar pengajuan untuk donasi itu |
 | POST 🔒 | `/donasi/{id}/pengajuan` | P | `{ catatan?, buktiUrl? }` | pengajuan `MENUNGGU` |
 
@@ -244,6 +263,9 @@ Error selalu berbentuk `{ "pesan": "..." }`; `401` = belum/sesi habis, `403` = p
 | POST 🔒 | `/pengajuan/{id}/tolak` | D pemilik donasi | `DITOLAK` |
 | POST 🔒 | `/pengajuan/{id}/diterima` | P pemilik | `DITERIMA`, donasi `SELESAI` |
 | POST 🔒 | `/pengajuan/{id}/batal` | P pemilik | `DIBATALKAN`; kalau sudah disetujui, donasi kembali `TERSEDIA` |
+| POST 🔒 | `/pengajuan/{id}/diserahkan` | D pemilik donasi | `DITERIMA`, donasi `SELESAI` |
+| POST 🔒 | `/pengajuan/{id}/tidak-datang` | D pemilik donasi | `TIDAK_DATANG`, donasi `TERSEDIA` lagi kalau waktunya masih ada |
+| POST 🔒 | `/pengajuan/{id}/lapor` | kedua pihak | `204`, melaporkan orangnya |
 
 `noHpKontak` di pengajuan (nomor pihak lain, untuk chat/telepon) baru terisi setelah `DISETUJUI`.
 
@@ -264,5 +286,6 @@ Error selalu berbentuk `{ "pesan": "..." }`; `401` = belum/sesi habis, `403` = p
 | --- | --- | --- |
 | GET 🔒 | `/notifikasi` | 100 notifikasi terbaru |
 | POST 🔒 | `/notifikasi/{id}/baca` | `204` |
+| POST 🔒 | `/notifikasi/baca-semua` | `204` |
 
 Menjalankan test server: `./gradlew test` (pakai database H2 di memori, tidak butuh Docker).

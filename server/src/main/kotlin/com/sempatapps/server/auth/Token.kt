@@ -37,10 +37,19 @@ class TokenService(secret: String) {
         .withSubject(userId.toString())
         .withClaim("tujuan", "sesi")
         .withClaim("peran", peran)
+        .withIssuedAt(Date.from(Instant.now()))
         .withExpiresAt(Date.from(Instant.now() + UMUR_SESI))
         .sign(algorithm)
 
+    /** Token pengelola untuk halaman /admin, umurnya sehari kerja. */
+    fun buatTokenAdmin(): String = JWT.create()
+        .withIssuer(ISSUER)
+        .withClaim("tujuan", "admin")
+        .withExpiresAt(Date.from(Instant.now() + UMUR_ADMIN))
+        .sign(algorithm)
+
     companion object {
+        private val UMUR_ADMIN = Duration.ofHours(8)
         const val ISSUER = "sempat"
         private val UMUR_VERIFIKASI = Duration.ofMinutes(15)
         private val UMUR_SESI = Duration.ofDays(90)

@@ -1,5 +1,14 @@
 package com.sempatapps.server
 
+import com.sempatapps.server.auth.HapusAkunRequest
+import com.sempatapps.server.auth.GantiPasswordRequest
+import com.sempatapps.server.auth.UbahNamaRequest
+import com.sempatapps.server.donasi.UbahWaktuRequest
+import com.sempatapps.server.donasi.PenjagaWaktu
+import com.sempatapps.server.keamanan.rutePengelola
+import com.sempatapps.server.keamanan.AdminService
+import com.sempatapps.server.keamanan.LaporRequest
+import com.sempatapps.server.keamanan.LaporanService
 import com.sempatapps.server.ai.CekPangan
 import com.sempatapps.server.auth.ApiException
 import com.sempatapps.server.auth.AuthService
@@ -83,10 +92,11 @@ fun main() {
             .onFailure { println("PERINGATAN: FIREBASE_SERVICE_ACCOUNT tidak bisa dibaca (${it.javaClass.simpleName}), push dimatikan.") }
     }
     val fotoDir = File(config.fotoDir)
+    PenjagaWaktu(db).mulai()
     if (config.dataContoh) DataContoh(db, FotoService(fotoDir), config.contohPassword).jaga()
 
     embeddedServer(Netty, port = config.port, host = "0.0.0.0") {
-        module(Layanan.buat(db, tokens, auth, fotoDir, CekPangan(config.geminiApiKey)))
+        module(Layanan.buat(db, tokens, auth, fotoDir, CekPangan(config.geminiApiKey), config.adminPassword))
     }.start(wait = true)
 }
 
@@ -102,6 +112,9 @@ class Layanan(
     val sekitar: SekitarService,
     val perangkat: PerangkatService,
     val cekPangan: CekPangan,
+    val laporan: LaporanService,
+    /** null = halaman pengelola dimatikan (ADMIN_PASSWORD kosong). */
+    val admin: AdminService?,
 ) {
     companion object {
         fun buat(
@@ -110,16 +123,22 @@ class Layanan(
             auth: AuthService,
             fotoDir: File = File(System.getProperty("java.io.tmpdir"), "sempat-foto"),
             cekPangan: CekPangan = CekPangan(kunci = null),
-        ) = Layanan(
-            tokens, auth, ProfilService(db), DonasiService(db), NotifikasiService(db), FotoService(fotoDir),
-            ChatService(db), SekitarService(db), PerangkatService(db), cekPangan,
-        )
+            adminPassword: String? = null,
+        ): Layanan {
+            val donasi = DonasiService(db)
+            val foto = FotoService(fotoDir)
+            return Layanan(
+                tokens, auth, ProfilService(db), donasi, NotifikasiService(db), foto,
+                ChatService(db), SekitarService(db), PerangkatService(db), cekPangan, LaporanService(db),
+                adminPassword?.let { AdminService(db, tokens, donasi, foto, it) },
+            )
+        }
     }
 }
 
 fun Application.module(layanan: Layanan) {
     val auth = layanan.auth
-    pasangAuth(layanan.tokens)
+    pasangAuth(layanan.tokens, auth::sebabDitolak)
     install(ContentNegotiation) {
         json(Json { ignoreUnknownKeys = true })
     }
@@ -171,10 +190,30 @@ fun Application.module(layanan: Layanan) {
             }
         }
 
+        layanan.admin?.let { rutePengelola(it) }
+
         // Semua route di bawah wajib header Authorization: Bearer <token sesi>
         authenticate(AUTH_SESI) {
             route("/me") {
                 get { call.respond(layanan.profil.ambil(call.pengguna().id)) }
+                put("/nama") {
+                    call.respond(layanan.profil.ubahNama(call.pengguna().id, call.receive<UbahNamaRequest>().nama))
+                }
+                // Balasan: sesi baru. Sesi lama di semua HP tidak berlaku lagi.
+                put("/password") {
+                    call.respond(auth.gantiPassword(call.pengguna().id, call.receive<GantiPasswordRequest>()))
+                }
+                post("/hapus") {
+                    val id = call.pengguna().id
+                    auth.pastikanBolehHapus(id, call.receive<HapusAkunRequest>().password)
+                    layanan.profil.hapusAkun(id, layanan.donasi, layanan.foto)
+                    call.respond(HttpStatusCode.NoContent)
+                }
+                // Pesan ke pengelola dari halaman "Hubungi kami".
+                post("/bantuan") {
+                    layanan.laporan.mintaBantuan(call.pengguna(), call.receive<LaporRequest>())
+                    call.respond(HttpStatusCode.NoContent)
+                }
                 put("/lokasi") {
                     call.respond(layanan.profil.ubahLokasi(call.pengguna().id, call.receive<LokasiDto>()))
                 }
@@ -270,6 +309,13 @@ fun Application.module(layanan: Layanan) {
                 get("/saya/ringkasan") { call.respond(layanan.donasi.ringkasan(call.pengguna())) }
                 get("/{id}") { call.respond(layanan.donasi.detail(call.pengguna(), call.idParam())) }
                 post("/{id}/batal") { call.respond(layanan.donasi.batalkanDonasi(call.pengguna(), call.idParam())) }
+                put("/{id}/waktu") {
+                    call.respond(layanan.donasi.ubahWaktu(call.pengguna(), call.idParam(), call.receive<UbahWaktuRequest>()))
+                }
+                post("/{id}/lapor") {
+                    layanan.laporan.laporPangan(call.pengguna(), call.idParam(), call.receive<LaporRequest>())
+                    call.respond(HttpStatusCode.NoContent)
+                }
                 get("/{id}/pengajuan") {
                     call.respond(layanan.donasi.pengajuanUntukDonasi(call.pengguna(), call.idParam()))
                 }
@@ -288,10 +334,21 @@ fun Application.module(layanan: Layanan) {
                 post("/{id}/tolak") { call.respond(layanan.donasi.tolak(call.pengguna(), call.idParam())) }
                 post("/{id}/diterima") { call.respond(layanan.donasi.konfirmasiDiterima(call.pengguna(), call.idParam())) }
                 post("/{id}/batal") { call.respond(layanan.donasi.batalkanPengajuan(call.pengguna(), call.idParam())) }
+                // Ditekan donatur kalau penerimanya lupa menekan "Sudah kuambil", atau tidak datang.
+                post("/{id}/diserahkan") { call.respond(layanan.donasi.serahkan(call.pengguna(), call.idParam())) }
+                post("/{id}/tidak-datang") { call.respond(layanan.donasi.tidakDatang(call.pengguna(), call.idParam())) }
+                post("/{id}/lapor") {
+                    layanan.laporan.laporOrang(call.pengguna(), call.idParam(), call.receive<LaporRequest>())
+                    call.respond(HttpStatusCode.NoContent)
+                }
             }
 
             route("/notifikasi") {
                 get { call.respond(layanan.notifikasi.daftar(call.pengguna().id)) }
+                post("/baca-semua") {
+                    layanan.notifikasi.tandaiSemuaDibaca(call.pengguna().id)
+                    call.respond(HttpStatusCode.NoContent)
+                }
                 post("/{id}/baca") {
                     layanan.notifikasi.tandaiDibaca(call.pengguna().id, call.idParam())
                     call.respond(HttpStatusCode.NoContent)
@@ -313,6 +370,6 @@ private suspend fun RoutingCall.terimaFoto(): ByteArray {
     return isi
 }
 
-private fun RoutingCall.idParam(): UUID =
+internal fun RoutingCall.idParam(): UUID =
     parameters["id"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
         ?: throw ApiException(404, "Data tidak ditemukan")
