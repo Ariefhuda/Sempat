@@ -30,11 +30,13 @@ github_repo() {
 }
 
 # Hasil: success | pending | failure
+# Hanya run di branch $BRANCH yang dihitung: commit yang sama bisa punya run lama di branch fitur
+# (mis. sebelum di-merge) dan hasil itu tidak boleh menghalangi deploy.
 ci_status() {
     local sha="$1" server_changed="$2" auth=() json
     [ -n "${GITHUB_TOKEN:-}" ] && auth=(-H "Authorization: Bearer $GITHUB_TOKEN")
     if ! json="$(curl -fsS "${auth[@]}" -H "Accept: application/vnd.github+json" \
-        "https://api.github.com/repos/$(github_repo)/actions/runs?head_sha=$sha&per_page=50")"; then
+        "https://api.github.com/repos/$(github_repo)/actions/runs?head_sha=$sha&branch=$BRANCH&per_page=50")"; then
         echo pending   # GitHub tidak bisa dihubungi: coba lagi nanti
         return
     fi
