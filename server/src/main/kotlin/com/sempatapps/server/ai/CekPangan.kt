@@ -137,7 +137,7 @@ class CekPangan(private val kunci: String?, private val model: List<String> = MO
     companion object {
         const val MAKS_PER_HARI = 20
         private val HASIL = listOf("TIDAK_TERLIHAT_RUSAK", "CEK_LAGI", "TAMPAK_RUSAK", "BUKAN_MAKANAN")
-        val MODEL = listOf("gemini-flash-latest", "gemini-2.5-flash")
+        val MODEL = listOf("gemini-2.5-flash", "gemini-flash-latest")
 
         private fun tidakTersedia() =
             ApiException(503, "AI sedang tidak tersedia. Kamu tetap bisa lanjut dengan mengecek sendiri.")
